@@ -21,9 +21,8 @@ async function shot(page,name) {
 }
 async function launch(page,id) {
   await btn(page,"Missions").click();
-  await page.locator('[data-episode="' + id + '"]').click();
-  const replace = btn(page,"Commencer une nouvelle session");
-  if (await replace.isVisible()) await replace.click();
+  await page.locator('[data-episode="' + id + '"]').tap();
+  assert.equal(await page.getByRole("heading",{name:"Une mission est en cours"}).count(),0);
   assert.match(await page.locator(".mission-meta").innerText(),/1\/10/);
 }
 if (shots) await mkdir(shots,{recursive:true});
@@ -56,6 +55,21 @@ for (const [name,engine,options] of [
     await put(page,"02-accueil");
     await btn(page,"Missions").click();
     await put(page,"03-univers");
+    await page.locator('[data-world="station"]').tap();
+    await page.locator('[data-start="N05"]').tap();
+    await page.locator("#draft").fill("We don’t have");
+    await page.locator("#draft").blur();
+    const first = (await data(page)).active;
+    assert.equal((await data(page)).xp,0);
+    await launch(page,"handover");
+    assert.equal((await data(page)).active.ids[0],"S01");
+    await page.reload();
+    assert.equal((await data(page)).active.ids[0],"S01");
+    await btn(page,"Accueil").tap();
+    await page.getByRole("button",{name:/La caserne · Le matériel manquant/}).tap();
+    assert.equal(await page.locator("#draft").inputValue(),"We don’t have");
+    assert.equal((await data(page)).active.startedAt,first.startedAt);
+    assert.equal((await data(page)).xp,0);
     await launch(page,"handover");
     await put(page,"04-mission");
     const english = page.locator('button[data-answer="am"] [lang="en"]');
@@ -201,6 +215,8 @@ for (const [name,engine,options] of [
     await btn(page,"Missions").click();
     await page.locator('[data-episode="ATC-atelier"]').click();
     assert.match(await page.locator(".radio-deck").innerText(),/SSLIA/);
+    assert.match(await page.locator("#feedback-zone").innerText(),/Réussite après explication/);
+    assert.equal((await data(page)).history.filter((entry) => entry.id === after.active.ids[0]).length,1);
     assert.deepEqual(errors,[]);
     console.log(name + " : appui long, tour/PNT/patient, bifurcation, reprise, souris, pointeur tactile, 9 largeurs, voix indisponible et simulations hors ligne.");
   } finally { await browser.close(); }

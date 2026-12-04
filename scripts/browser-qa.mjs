@@ -173,9 +173,7 @@ for (const [name,engine] of [["Chromium",chromium],["WebKit",webkit]]) {
       await click(mechanicsPage,"Missions");
       await mechanicsPage.locator('[data-world="' + world + '"]').click();
       await mechanicsPage.locator('[data-start="' + id + '"]').click();
-      if (await mechanicsPage.getByRole("button",{name:"Commencer une nouvelle session"}).isVisible()) {
-        await click(mechanicsPage,"Commencer une nouvelle session");
-      }
+      assert.equal(await mechanicsPage.getByRole("heading",{name:"Une mission est en cours"}).count(),0);
       const current = await mechanicsPage.evaluate((missionId) => window.FRE_LEARNING.bank.get(missionId),id);
       seenTypes.add(current.type);
       if (["dictation","listen"].includes(current.type)) {

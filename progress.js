@@ -11,6 +11,7 @@
   const number = (value) => Number.isSafeInteger(value) && value >= 0 ? Math.min(value, 100000000) : 0;
   const list = (value) => Array.isArray(value) ? value : [];
   const text = (value, limit) => typeof value === "string" ? value.slice(0, limit) : "";
+  const episodeIds = new Map(content.episodes.map(({ title,id }) => [title,id]));
 
   function fresh() {
     return {
@@ -18,7 +19,7 @@
       concepts:Object.fromEntries(content.concepts.map(({ id }) => [id, learn.newSkill()])),
       trainingDays:[], history:[], seen:[], presented:[], sessions:[], seconds:0, distinctions:{},
       diagnostic:{ done:false, legacyDone:false, completedAt:null, checkpoint:null, result:[] },
-      active:null, resumeOnLaunch:null, prefs:{ welcomed:false, voice:"", weeklyGoal:3, transcripts:false }
+      active:null, parked:[], resumeOnLaunch:null, prefs:{ welcomed:false, voice:"", weeklyGoal:3, transcripts:false }
     };
   }
   function sanitizeAnswer(entry) {
@@ -44,6 +45,7 @@
     const opening = item.conversation?.initialChoices || [];
     const openingOrder = list(value.openingOrder);
     return { kind:value.kind, title:text(value.title,100), ids:[...ids], index:value.index, answers,
+      ...(value.kind === "episode" ? { episodeId:text(value.episodeId,100) || episodeIds.get(value.title) } : {}),
       order:validOrder ? [...order] : item.choices.map((_, i) => i),
       words:[...new Set(list(value.words).filter((index) => Number.isInteger(index) && index >= 0 && index < item.choices.length))],
       draft:text(value.draft,320), pair:item.choices.includes(value.pair) ? value.pair : "",
@@ -57,6 +59,20 @@
       panels:[...new Set(list(value.panels).filter((panel) => ["hint","explanation","transcript"].includes(panel)))],
       result:answered ? { outcome:value.result.outcome, value:text(value.result.value,320) } : null,
       startedAt:stamp(value.startedAt) || new Date().toISOString(), seconds:number(value.seconds) };
+  }
+  function missionKey({ kind, title, ids, episodeId }) {
+    if (kind === "episode") {
+      const id = episodeId || episodeIds.get(title);
+      return id ? "episode:" + id : "episode-title:" + text(title,100);
+    }
+    if (kind === "single") return "single:" + ids[0];
+    return kind;
+  }
+  function activateMission(progress, next) {
+    const id = missionKey(next);
+    progress.parked = progress.parked.filter((saved) => missionKey(saved) !== id);
+    if (progress.active && missionKey(progress.active) !== id) progress.parked.unshift(progress.active);
+    progress.active = next;
   }
   function migrate(input) {
     const next = fresh();
@@ -110,6 +126,15 @@
       result:list(oldDiagnostic?.result).slice(0,30).map(sanitizeAnswer).filter(Boolean)
     };
     next.active = checkpoint(input.active);
+    const missionKeys = new Set(next.active ? [missionKey(next.active)] : []);
+    for (const entry of list(input.parked)) {
+      const saved = checkpoint(entry);
+      if (!saved) continue;
+      const id = missionKey(saved);
+      if (missionKeys.has(id)) continue;
+      missionKeys.add(id);
+      next.parked.push(saved);
+    }
     if (input.resumeOnLaunch === "mission" && next.active) next.resumeOnLaunch = "mission";
     if (input.resumeOnLaunch === "diagnostic" && next.diagnostic.checkpoint) next.resumeOnLaunch = "diagnostic";
     next.prefs = { welcomed:input.prefs?.welcomed === true || (input.version !== schema && Boolean(input.createdAt || input.xp || oldDiagnostic?.done)),
@@ -222,5 +247,5 @@
       seconds:session.seconds });
     progress.sessions = progress.sessions.slice(-120);
   }
-  window.FRE_PROGRESS = { key, schema, fresh, migrate, parseBackup, createStore, record, finish, activeTime };
+  window.FRE_PROGRESS = { key, schema, fresh, migrate, parseBackup, createStore, record, finish, activeTime, missionKey, activateMission };
 }());

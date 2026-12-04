@@ -101,6 +101,34 @@ test("migration v3 additive, reprise des branches et repères, XP sans doublon",
   assert.equal(board.labelArmed,true);
 });
 
+test("changer de mission préserve tous les checkpoints, y compris ceux créés en 3.0.0", () => {
+  const data = p.fresh();
+  delete data.parked;
+  const handover = c.episodes.find(({id}) => id === "handover");
+  const radio = c.episodes.find(({id}) => id === "ATC-atelier");
+  data.active = { kind:"episode",title:handover.title,ids:[...handover.ids],index:0,answers:[],aid:"hint" };
+  p.record(data,data.active,l.bank.get(handover.ids[0]).answer);
+  const restored = p.parseBackup(JSON.stringify(data));
+  const original = restored.active;
+  assert.equal(p.missionKey(original),"episode:handover");
+  const next = { kind:"episode",episodeId:radio.id,title:radio.title,ids:[...radio.ids],index:0,answers:[],draft:"Tower" };
+  p.activateMission(restored,next);
+  assert.equal(restored.active,next);
+  assert.equal(restored.parked[0],original);
+  p.activateMission(restored,original);
+  assert.equal(restored.parked[0],next);
+  p.activateMission(restored,original);
+  assert.equal(restored.parked.length,1);
+  const backup = p.parseBackup(JSON.stringify({ application:"Fire Rescue English",progress:restored }));
+  assert.equal(backup.parked[0].draft,"Tower");
+  assert.equal(backup.active.aid,"hint");
+  assert.equal(backup.active.result.outcome,"hinted");
+  p.record(backup,backup.active,l.bank.get(handover.ids[0]).answer);
+  assert.equal(backup.xp,data.xp);
+  assert.equal(backup.completed[handover.ids[0]].attempts,1);
+  assert.equal(backup.history.length,1);
+});
+
 test("l’appui se rapporte au mot sous le doigt, avec contractions et nombres", () => {
   const phrase = { textContent:"I’ll bring two radios to stand 12-B." };
   const node = { nodeType:3,textContent:phrase.textContent,parentElement:{closest:() => phrase} };

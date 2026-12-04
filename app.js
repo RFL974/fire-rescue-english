@@ -18,7 +18,6 @@
   let session = null;
   let lastActive = Date.now();
   let routeName = "home";
-  let replacement = null;
   let toastTimer;
   let pronunciation;
   const data = () => store.data;
@@ -81,6 +80,19 @@
     save();
     exercise();
   }
+  function savedMission(id) {
+    const p = data();
+    if (p.active && progressModel.missionKey(p.active) === id) return p.active;
+    return p.parked.find((saved) => progressModel.missionKey(saved) === id);
+  }
+  function resumeMission(id) {
+    const saved = savedMission(id);
+    if (!saved) return false;
+    pause();
+    progressModel.activateMission(data(),saved);
+    resume(saved);
+    return true;
+  }
   function trust(first) {
     render(first ? "welcome" : "settings",
       '<section class="hero welcome-card"><p class="eyebrow">Le contrat de confiance</p><h1>Bienvenue dans Fire Rescue English.</h1>' +
@@ -102,6 +114,9 @@
       (p.active ? button("Reprendre ma mission","resume","primary") : button("Lancer ma mission du jour","daily","primary")) +
       button("Commencer en 3 étapes","short","ghost") + '</div></div></section>' +
       '<div class="dispatch-stats"><span><strong>' + count + '</strong> situations travaillées</span><span><strong>' + p.xp + '</strong> XP</span></div>' +
+      (p.parked.length ? '<section class="training-section"><h2>Missions en pause</h2><div class="mission-list">' + p.parked.map((saved) =>
+        '<button class="mission-row compact-row" type="button" data-pending="' + safe(progressModel.missionKey(saved)) + '"><strong>' +
+        safe(saved.title) + '</strong><span class="mission-xp">' + (saved.index + 1) + '/' + saved.ids.length + '</span></button>').join("") + '</div></section>' : "") +
       '<section class="training-section"><h2>Choisir un entraînement</h2>' + trainingTiles() + '</section>' +
       (!p.diagnostic.done ? '<section class="settings-card"><h2>Première prise de service</h2><p>Intègre l’équipe et découvre ton point de départ en 30 situations, à répartir sur plusieurs visites. Tu peux aussi commencer par une autre mission.</p>' +
         button(checkpoint ? "Reprendre la prise de service · " + (checkpoint.index + 1) + "/30" : "Commencer la prise de service","diagnostic") + "</section>" :
@@ -114,6 +129,11 @@
       '<button class="training-tile" type="button" data-channel="patient"><strong>Face au patient</strong><small>Prise de contact et restitution</small></button>' +
       '<button class="training-tile visual-tile" type="button" data-action="visuals"><strong>Planches interactives</strong><small>Corps humain, matériel, aéronef et aérodrome</small></button></div>';
   }
+  function episodeStatus(item) {
+    const saved = savedMission(progressModel.missionKey({ kind:"episode",episodeId:item.id }));
+    if (saved) return "À reprendre · " + (saved.index + 1) + "/" + saved.ids.length;
+    return data().sessions.some((entry) => entry.title === item.title) ? "Déjà faite" : item.ids.length + " étapes";
+  }
   function showChannels(selected) {
     const radio = selected !== "patient";
     const channels = Object.entries(field.familyInfo).filter(([id]) => radio ? id !== "patient" : id === "patient");
@@ -123,13 +143,13 @@
         "Pose une question, écoute la réponse et restitue les informations dans les mots de la personne.") +
       '</p></section><div class="mission-list">' + channels.map(([id,channel]) => '<section class="settings-card"><h2>' + safe(channel.label) + '</h2>' +
         content.episodes.filter((episode) => episode.channel === id).map((episode) => '<button class="mission-row compact-row" type="button" data-episode="' +
-          episode.id + '"><strong>' + safe(episode.title) + '</strong><span class="mission-xp">10 étapes</span></button>').join("") + '</section>').join("") +
+          episode.id + '"><strong>' + safe(episode.title) + '</strong><span class="mission-xp">' + episodeStatus(episode) + '</span></button>').join("") + '</section>').join("") +
       '</div><div class="button-row">' + button("Tous les univers","missions","ghost") + '</div>');
   }
   function showVisuals() {
     render("missions",'<h1>Planches interactives</h1><p>Utilise la poignée, ou touche une étiquette puis un repère. Chaque mission compte dix situations.</p><div class="mission-list">' +
       content.episodes.filter((item) => item.id.startsWith("VIS-")).map((item) => '<button class="mission-row compact-row" data-episode="' + item.id +
-        '" type="button"><strong>' + safe(item.title) + '</strong><span class="mission-xp">10 étapes</span></button>').join("") + "</div>" +
+        '" type="button"><strong>' + safe(item.title) + '</strong><span class="mission-xp">' + episodeStatus(item) + '</span></button>').join("") + "</div>" +
       '<div class="button-row">' + button("Consulter l’atlas des silhouettes","atlas") + '</div>');
   }
   function atlasMarkup() {
@@ -152,28 +172,24 @@
         '<span><strong>' + safe(item.name) + '</strong><small>' + safe(item.description) + '</small></span></button>').join("") + '</div>') +
       '<h2 class="spaced-heading">Épisodes scénarisés</h2><div class="mission-list">' + episodes.map((item) =>
         '<button class="mission-row compact-row" data-episode="' + item.id + '" type="button"><span><strong>' + safe(item.title) + '</strong><small>' +
-        safe(item.description) + '</small></span><span class="mission-xp">' + (data().active?.title === item.title ? "En cours" :
-          data().sessions.some((entry) => entry.title === item.title) ? "Déjà faite" : item.ids.length + ' étapes') + '</span></button>').join("") + "</div>" +
+        safe(item.description) + '</small></span><span class="mission-xp">' + episodeStatus(item) + '</span></button>').join("") + "</div>" +
       (world ? '<h2 class="spaced-heading">Choisir une situation de départ</h2><p>Chaque choix ouvre une mission de dix étapes dans cet univers.</p><div class="mission-list">' + exercises.map((item) =>
         '<button class="mission-row compact-row" data-start="' + item.id + '" type="button"><span><strong>' + safe(item.title) + '</strong><small>' +
-        safe(content.mechanics[item.type]) + '</small></span><span class="mission-xp">' + (data().seen.includes(item.id) ? "Déjà vue" : "À découvrir") + '</span></button>').join("") + "</div>" :
+        safe(content.mechanics[item.type]) + '</small></span><span class="mission-xp">' + (savedMission(progressModel.missionKey({ kind:"single",ids:[item.id] })) ?
+          "À reprendre" : data().seen.includes(item.id) ? "Déjà vue" : "À découvrir") + '</span></button>').join("") + "</div>" :
         '<section class="settings-card"><h2>' + content.futureUniverse.name + '</h2><p>Les exercices dédiés et les examens blancs seront proposés quand les modalités officielles seront confirmées.</p></section>') +
       '<div class="button-row">' + button("Ouvrir le lexique","lexicon") + "</div>");
   }
-  function start(kind, title, ids, confirmed = false) {
+  function start(kind, title, ids, episodeId) {
+    if (kind !== "diagnostic" && resumeMission(progressModel.missionKey({ kind,episodeId,ids }))) return;
     if (kind === "diagnostic" ? !ids.length : ids.length !== 10) {
       say("La mission n’a pas pu être préparée. Essaie un autre univers.");
       return;
     }
-    if (!confirmed && kind !== "diagnostic" && data().active) {
-      replacement = { kind,title,ids };
-      render("mission",'<section class="exercise-card"><h1>Une mission est en cours</h1><p>Tu peux reprendre cette mission ou commencer une autre session. Les réponses déjà enregistrées restent dans ton bilan.</p><div class="button-row">' +
-        button("Reprendre ma mission","resume","primary") + button("Commencer une nouvelle session","replace","ghost") + "</div></section>");
-      return;
-    }
-    session = { kind,title,ids:[...ids],index:0,answers:[],startedAt:new Date().toISOString(),seconds:0 };
+    pause();
+    session = { kind,title,episodeId,ids:[...ids],index:0,answers:[],startedAt:new Date().toISOString(),seconds:0 };
     if (kind === "diagnostic") data().diagnostic.checkpoint = session;
-    else data().active = session;
+    else progressModel.activateMission(data(),session);
     prepare();
   }
   function prepare() {
@@ -204,6 +220,7 @@
     const config = { daily:"Mission du jour", short:"Mission du jour · en plusieurs temps", review:"Révisions ciblées", challenge:"Défi facultatif" }[kind];
     const ids = learn.select(data(),10,options).map((item) => item.id);
     if (kind === "review" && !ids.length) {
+      if (resumeMission(kind)) return;
       render("missions",'<section class="empty-state"><h1>Révisions ciblées</h1><p>Aucune révision n’est prévue pour le moment.</p>' + button("Lancer la mission du jour","daily","primary") + '</section>');
       return;
     }
@@ -448,7 +465,7 @@
       '<div class="button-row">' + button("Exporter la sauvegarde","export") + '</div><label class="spaced-heading" for="import-file">Importer une sauvegarde JSON</label>' +
       '<input id="import-file" type="file" accept="application/json,.json"></section><section class="settings-card"><h2>Installation et hors ligne</h2>' +
       '<p>Depuis Safari sur iPhone, ouvre Partager puis Sur l’écran d’accueil. Sur Android, utilise le menu de Chrome. Après mise en cache, les exercices écrits restent accessibles hors ligne.</p>' +
-      '<p class="app-note">Version <span id="app-version">3.0.0</span></p></section>');
+      '<p class="app-note">Version <span id="app-version">3.0.1</span></p></section>');
   }
   function lexicon() {
     render("missions", '<h1>Lexique</h1><p>' + content.lexicon.length + ' mots et expressions en contexte. Tu peux écouter leur prononciation.</p>' +
@@ -555,7 +572,6 @@
       case "diagnostic": pause(); startDiagnostic(); break;
       case "diagnostic-summary": diagnosticSummary(); break;
       case "resume": if (data().active) resume(data().active); break;
-      case "replace": if (replacement) { start(replacement.kind,replacement.title,replacement.ids,true); replacement = null; } break;
       case "pause": pause(); home(); break;
       case "hint": case "explanation": showHelp(name); break;
       case "transcript": showHelp("transcript"); break;
@@ -614,10 +630,10 @@
     else if (item.action) action(item.action);
     else if (item.world) showMissions(item.world);
     else if (item.channel) showChannels(item.channel);
+    else if (item.pending) resumeMission(item.pending);
     else if (item.episode) {
       const episode = content.episodes.find(({ id }) => id === item.episode);
-      if (data().active?.title === episode.title) resume(data().active);
-      else start("episode",episode.title,episode.ids);
+      start("episode",episode.title,episode.ids,episode.id);
     } else if (item.start) {
       const first = learn.bank.get(item.start);
       const followup = learn.select(data(),9,{ universe:first.universe, exclude:[first.id],audio:audio.available });
