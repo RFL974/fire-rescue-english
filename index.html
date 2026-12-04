@@ -11,9 +11,14 @@
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="assets/icon-192.png">
-    <link rel="stylesheet" href="styles.css">
-    <script defer src="missions.js"></script>
-    <script defer src="app.js"></script>
+    <link rel="stylesheet" href="styles.css?v=2.0.0">
+    <script defer src="missions.js?v=2.0.0"></script>
+    <script defer src="pedagogy.js?v=2.0.0"></script>
+    <script defer src="variations.js?v=2.0.0"></script>
+    <script defer src="learning.js?v=2.0.0"></script>
+    <script defer src="progress.js?v=2.0.0"></script>
+    <script defer src="audio.js?v=2.0.0"></script>
+    <script defer src="app.js?v=2.0.0"></script>
     <title>Fire Rescue English</title>
   </head>
   <body>
@@ -29,7 +34,8 @@
         </div>
       </header>
 
-      <main id="view" tabindex="-1" aria-live="polite">
+      <p class="storage-alert" id="storage-alert" role="status"></p>
+      <main id="view" tabindex="-1">
         <section class="boot-card">
           <div class="spinner" aria-hidden="true"></div>
           <h1>Préparation de la garde…</h1>
@@ -40,8 +46,8 @@
       <nav class="bottom-nav" aria-label="Navigation principale">
         <button type="button" data-route="home" class="active"><span aria-hidden="true">⌂</span>Accueil</button>
         <button type="button" data-route="missions"><span aria-hidden="true">◆</span>Missions</button>
-        <button type="button" data-route="review"><span aria-hidden="true">↻</span>Révisions</button>
         <button type="button" data-route="progress"><span aria-hidden="true">▥</span>Progression</button>
+        <button type="button" data-route="settings"><span aria-hidden="true">⚙</span>Réglages</button>
       </nav>
     </div>
 

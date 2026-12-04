@@ -39,7 +39,7 @@ jobs:
       - name: Prepare static files
         run: |
           mkdir site
-          cp index.html styles.css missions.js app.js manifest.webmanifest sw.js site/
+          cp index.html styles.css missions.js pedagogy.js variations.js learning.js progress.js audio.js app.js manifest.webmanifest sw.js site/
           cp -R assets site/
       - uses: actions/upload-pages-artifact@v3
         with:

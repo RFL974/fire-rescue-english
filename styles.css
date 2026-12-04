@@ -267,3 +267,62 @@ p { color: var(--muted); line-height: 1.55; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Mobile learning screens */
+#app[data-screen="welcome"] .bottom-nav,
+#app[data-screen="welcome"] .level-pill { display: none; }
+.welcome-card { max-width: 700px; margin-inline: auto; }
+.principles { padding: 14px 16px 14px 33px; border-left: 3px solid var(--orange); background: rgba(255,255,255,.055); border-radius: 12px; }
+.principles li { margin-block: 4px; line-height: 1.5; }
+.storage-alert { width: min(94%, 900px); margin: 12px auto 0; padding: 10px 12px; border-radius: 10px; background: #3e331f; color: #ffedbd; }
+.storage-alert:empty { display: none; }
+.hero-actions > *, .button-row > * { max-width: 100%; overflow-wrap: anywhere; }
+.topbar { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+main { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); padding-bottom: max(32px, env(safe-area-inset-bottom)); }
+main:focus { outline: none; }
+.bottom-nav { padding-inline: max(7px, env(safe-area-inset-left), env(safe-area-inset-right)); }
+.bottom-nav button { font-size: .73rem; }
+.spaced-heading { display: block; margin-top: 24px; }
+.mission-meta { margin-bottom: 8px; align-items: flex-start; }
+.mission-meta span:first-child { overflow-wrap: anywhere; }
+.mission-meta span:last-child { white-space: nowrap; }
+.step-meter { width: 100%; height: 7px; display: block; margin: 0 0 16px; accent-color: var(--orange); }
+.exercise-card > h1 { font-size: clamp(1.55rem, 7vw, 2.45rem); overflow-wrap: anywhere; }
+.question { margin-bottom: 15px; }
+.audio-controls, .help-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.audio-controls { margin-bottom: 14px; }
+.help-actions { margin-top: 17px; }
+.help-actions button { padding: 8px 11px; min-height: 44px; font-size: .875rem; }
+.help-panel { margin: 10px 0 0; padding: 12px; color: var(--text); background: rgba(98,212,232,.10); border-radius: 13px; }
+.help-panel span[lang] { display: block; margin-top: 8px; }
+.word-chip { min-width: 44px; min-height: 44px; max-width: 100%; overflow-wrap: anywhere; }
+.word-chip[aria-disabled="true"] { opacity: .43; cursor: default; }
+.answer-state { display: block; color: var(--muted); font-size: .8rem; }
+.feedback p:last-child { margin-bottom: 0; }
+.compact-row { grid-template-columns: minmax(0, 1fr) auto; min-height: 52px; }
+.settings-card h2 { font-size: 1.23rem; margin-bottom: 9px; }
+.settings-card label, #answer-form label { display: block; margin-bottom: 7px; font-weight: 700; }
+textarea, select, input[type="file"] {
+  display: block; width: 100%; max-width: 100%; min-height: 48px; margin: 0 0 12px;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--navy-950);
+  color: var(--text); font: inherit; scroll-margin-block: 85px 105px;
+}
+textarea { resize: vertical; }
+textarea:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+input[type="file"]::file-selector-button { min-height: 44px; font: inherit; }
+#answer-form button { min-height: 48px; scroll-margin-block: 85px 105px; }
+.app-shell:has(textarea:focus) .bottom-nav { visibility: hidden; }
+.mastery-top { flex-wrap: wrap; gap: 5px 12px; }
+.mastery-row small, .session-log small, .lexicon-list small { display: block; margin-top: 5px; color: var(--muted); }
+.mastery-row p { margin: 5px 0 10px; }
+.session-log, .lexicon-list { padding: 0; list-style: none; }
+.session-log li, .lexicon-list li { padding: 11px 0; border-top: 1px solid var(--line); }
+.lexicon-list li { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+summary { min-height: 44px; cursor: pointer; font-weight: 750; padding: 8px 0; }
+@media (max-width: 375px) {
+  .hero, .exercise-card { padding: 16px; }
+  .stats-strip { gap: 6px; }
+  .stat { min-width: 0; padding: 10px 7px; overflow-wrap: anywhere; }
+  .stat strong { font-size: 1.15rem; }
+  .help-actions { gap: 6px; }
+}

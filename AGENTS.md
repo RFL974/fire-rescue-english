@@ -1,20 +1,32 @@
 # Principes du projet Fire Rescue English
 
+## Charte fondatrice
+
+- L’erreur est le moteur de la réussite.
+- La diversité est le moteur de l’engagement.
+- La compréhension est le moteur de l’autonomie.
+- Respecter l’expérience professionnelle de l’adulte. Éviter jugement, classement, sanction, pression à la régularité et fausse maîtrise.
+- Utiliser des scènes fictives pour étudier la langue. Consulter des références linguistiques quand elles sont nécessaires. Éviter les prescriptions de sécurité et les affirmations non confirmées sur le concours ADP.
+- Viser 500 situations originales, 1 000 variations cohérentes et 300 entrées de lexique. Compter séparément les situations et leurs variations. Documenter les volumes réellement disponibles.
+
 ## Périmètre technique
 
 - Conserver une application statique en HTML, CSS et JavaScript natif.
 - Ne pas ajouter de framework, backend, compte utilisateur, base distante, traceur ou service payant.
-- Garder la banque pédagogique dans `missions.js` et le moteur dans `app.js`.
+- Préserver les identifiants historiques de `missions.js`. Les ajouts éditoriaux vont dans `pedagogy.js` et les familles de variations contrôlées dans `variations.js`.
+- Garder séparés la sélection et la validation (`learning.js`), la sauvegarde (`progress.js`), l’audio (`audio.js`) et l’interface (`app.js`).
 - Préserver la compatibilité avec GitHub Pages et les navigateurs mobiles récents.
 - Ne jamais toucher à un dépôt, une configuration ou une infrastructure de Mon Tournoi.
 
 ## Progression
 
-- La progression est la donnée essentielle. Toute évolution du schéma doit être migrée dans `normalizeProgress`.
+- Toute évolution du schéma passe par `migrate` dans `progress.js`. Conserver les XP, tentatives et statuts anciens. Signaler les acquis antérieurs lorsque les nouvelles preuves ne sont pas encore disponibles.
 - Ne jamais changer arbitrairement la clé `fire-rescue-english.progress`.
 - Ne jamais supprimer silencieusement les acquis lors d'une mise à jour.
 - Conserver l'export/import JSON et un écran fonctionnel lorsque `localStorage` est indisponible.
 - Une notion n'est acquise qu'après plusieurs réussites et doit pouvoir revenir en répétition espacée.
+- Distinguer réponses autonomes, avec indice, avec explication, incorrectes, inconnues et formulations libres à comparer. Exiger des preuves variées et différées pour une maîtrise confirmée. Garder les XP séparés de la maîtrise.
+- Écrire la réponse et son checkpoint ensemble. Vérifier la reprise au même endroit, avec saisie, aides, état de correction et aucun double comptage. Le partage d’un bilan est volontaire et local.
 
 ## Pédagogie
 
@@ -23,6 +35,9 @@
 - Expliquer la logique d'une phrase avec des mots simples et une analogie concrète si utile.
 - Ne jamais retirer de points à la suite d'une erreur ; fournir une correction immédiate et exploitable.
 - Varier les univers et réutiliser les notions fragiles dans de nouveaux contextes.
+- Une mission compte au minimum dix situations. Le format court propose une pause après trois situations. La Première prise de service compte trente étapes adaptatives et reste facultative.
+- Préférer une nouvelle famille et un contexte différent avant de faire revoir exactement la même question. Conserver des positions de réponses mélangées et stables pendant la reprise.
+- Pour la saisie libre, reconnaître les alternatives prévues et proposer une comparaison neutre en cas d’incertitude. Pour l’audio, signaler si la transcription sert de solution de repli.
 - Présenter l'application comme un entraînement linguistique indépendant, jamais comme une formation opérationnelle ou officielle ADP.
 
 ## Validation avant publication
@@ -30,4 +45,5 @@
 - Exécuter `npm test`.
 - Vérifier l'accueil, une mission de chaque type, le score, la persistance après rechargement, l'export/import et l'absence d'erreur JavaScript bloquante.
 - Contrôler au minimum une largeur smartphone et une largeur bureau.
+- Pour une livraison majeure, exécuter `scripts/browser-qa.mjs` en Chromium et WebKit de 320 px à la largeur bureau. Vérifier le hors-ligne, le stockage et les transitions de version. Les téléphones physiques restent nécessaires pour le clavier natif, l’installation et la voix.
 - Vérifier l'URL GitHub Pages après chaque publication significative.

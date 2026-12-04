@@ -3,21 +3,28 @@ import { access, readFile } from "node:fs/promises";
 import test from "node:test";
 
 const root = new URL("../", import.meta.url);
+const scripts = ["missions.js","pedagogy.js","variations.js","learning.js","progress.js","audio.js","app.js"];
+const assets = ["styles.css", ...scripts, "manifest.webmanifest", "assets/icon-192.png", "assets/icon-512.png"];
 
 test("les ressources critiques de l'application existent", async () => {
-  for (const file of ["index.html", "styles.css", "missions.js", "app.js", "manifest.webmanifest", "sw.js", "assets/icon-192.png", "assets/icon-512.png"]) {
+  for (const file of ["index.html","sw.js",...assets]) {
     await access(new URL(file, root));
   }
 });
 
 test("les scripts sont chargés dans l'ordre et un repli est prévu", async () => {
   const html = await readFile(new URL("index.html", root), "utf8");
-  assert.ok(html.indexOf("missions.js") < html.indexOf("app.js"));
+  const found = [...html.matchAll(/<script defer src="([^"?]+)/g)].map((match) => match[1]);
+  assert.deepEqual(found,scripts);
   assert.match(html, /Impossible de lancer l’application/);
   assert.match(html, /<noscript>/);
 });
 
 test("la PWA conserve les fichiers nécessaires hors ligne", async () => {
   const worker = await readFile(new URL("sw.js", root), "utf8");
-  for (const file of ["index.html", "styles.css", "missions.js", "app.js", "manifest.webmanifest"]) assert.ok(worker.includes(file));
+  for (const file of ["index.html",...assets]) assert.ok(worker.includes(file));
+  const html = await readFile(new URL("index.html",root),"utf8");
+  const version = JSON.parse(await readFile(new URL("package.json",root),"utf8")).version;
+  assert.ok(worker.includes('VERSION = "' + version + '"'));
+  for (const file of ["styles.css",...scripts]) assert.ok(html.includes(file + "?v=" + version));
 });

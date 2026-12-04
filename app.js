@@ -1,464 +1,553 @@
 (function () {
   "use strict";
-
-  const DATA = window.FRE_DATA;
-  const STORAGE_KEY = "fire-rescue-english.progress";
-  const SCHEMA_VERSION = 2;
+  const content = window.FRE_CONTENT;
+  const learn = window.FRE_LEARNING;
+  const progressModel = window.FRE_PROGRESS;
+  const audio = window.FRE_AUDIO;
+  const store = progressModel.createStore(() => localStorage);
   const view = document.getElementById("view");
   const toast = document.getElementById("toast");
-  let storageAvailable = true;
+  const skills = new Map(content.concepts.map((item) => [item.id,item]));
+  const worlds = new Map(content.universes.map((item) => [item.id,item]));
+  const outcomeLabels = {
+    autonomous:"Réussite autonome", hinted:"Réussite avec indice", explained:"Réussite après explication",
+    incorrect:"Un point à retravailler", unknown:"Tu peux continuer", compare:"Compare avec les formulations de référence"
+  };
   let session = null;
-  let selectedWords = [];
-  let answered = false;
+  let lastActive = Date.now();
+  let routeName = "home";
+  let replacement = null;
   let toastTimer;
+  const data = () => store.data;
+  const current = () => learn.bank.get(session.ids[session.index]);
+  const safe = (value) => String(value ?? "").replace(/[&<>"']/g, (char) =>
+    ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[char]);
+  const button = (label, action, css = "secondary") => '<button class="' + css + '" type="button" data-action="' + action + '">' + label + "</button>";
+  const time = (seconds) => seconds < 60 ? "moins d’une minute" : Math.floor(seconds / 60) + " min";
 
-  function localDay(date) {
-    const pad = (part) => String(part).padStart(2, "0");
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-  }
-  function today() { return localDay(new Date()); }
-  function futureDate(days) {
-    const date = new Date();
-    date.setDate(date.getDate() + days);
-    return localDay(date);
-  }
-  function emptyConcept() { return { correct: 0, wrong: 0, streak: 0, contexts: [], lastSeen: null, nextReview: null, status: "unseen" }; }
-  function freshProgress() {
-    const conceptProgress = {};
-    DATA.concepts.forEach((concept) => { conceptProgress[concept.id] = emptyConcept(); });
-    return {
-      version: SCHEMA_VERSION,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      xp: 0,
-      completed: {},
-      concepts: conceptProgress,
-      trainingDays: [],
-      diagnostic: { done: false, completedAt: null }
-    };
-  }
-  function normalizeProgress(input) {
-    const base = freshProgress();
-    if (!input || typeof input !== "object") return base;
-    base.createdAt = typeof input.createdAt === "string" ? input.createdAt : base.createdAt;
-    base.updatedAt = typeof input.updatedAt === "string" ? input.updatedAt : base.updatedAt;
-    base.xp = Number.isFinite(Number(input.xp)) ? Math.max(0, Number(input.xp)) : 0;
-    if (input.completed && typeof input.completed === "object") {
-      DATA.missions.forEach((mission) => {
-        const item = input.completed[mission.id];
-        if (item && typeof item === "object") {
-          base.completed[mission.id] = {
-            attempts: Math.max(1, Number(item.attempts) || 1),
-            correct: Boolean(item.correct),
-            completedAt: typeof item.completedAt === "string" ? item.completedAt : new Date().toISOString()
-          };
-        }
-      });
-    }
-    DATA.concepts.forEach((concept) => {
-      const item = input.concepts && input.concepts[concept.id];
-      if (!item || typeof item !== "object") return;
-      base.concepts[concept.id] = {
-        correct: Math.max(0, Number(item.correct) || 0),
-        wrong: Math.max(0, Number(item.wrong) || 0),
-        streak: Math.max(0, Number(item.streak) || 0),
-        contexts: [...new Set(DATA.missions.filter((mission) => mission.concept === concept.id && (
-          base.completed[mission.id]?.correct || (Array.isArray(item.contexts) && item.contexts.includes(mission.universe))
-        )).map((mission) => mission.universe))],
-        lastSeen: typeof item.lastSeen === "string" ? item.lastSeen : null,
-        nextReview: typeof item.nextReview === "string" ? item.nextReview : null,
-        status: ["unseen", "review", "building", "mastered"].includes(item.status) ? item.status : "unseen"
-      };
-    });
-    base.trainingDays = Array.isArray(input.trainingDays)
-      ? [...new Set(input.trainingDays.filter((day) => /^\d{4}-\d{2}-\d{2}$/.test(day)))].slice(-180)
-      : [];
-    base.diagnostic = {
-      done: Boolean(input.diagnostic && input.diagnostic.done),
-      completedAt: input.diagnostic && typeof input.diagnostic.completedAt === "string" ? input.diagnostic.completedAt : null
-    };
-    return base;
-  }
-  function loadProgress() {
-    try {
-      const probe = "__fre_probe__";
-      localStorage.setItem(probe, "1");
-      localStorage.removeItem(probe);
-      return normalizeProgress(JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"));
-    } catch (error) {
-      storageAvailable = false;
-      return freshProgress();
-    }
-  }
-  let progress = loadProgress();
-
-  function saveProgress(training = false) {
-    progress.version = SCHEMA_VERSION;
-    progress.updatedAt = new Date().toISOString();
-    if (training && !progress.trainingDays.includes(today())) progress.trainingDays.push(today());
-    progress.trainingDays = progress.trainingDays.slice(-180);
-    if (!storageAvailable) return;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
-    } catch (error) {
-      storageAvailable = false;
-      showToast("La progression ne peut pas être enregistrée sur cet appareil.");
-    }
-  }
-  function showToast(message) {
+  function say(message) {
     clearTimeout(toastTimer);
     toast.textContent = message;
     toast.classList.add("show");
-    toastTimer = setTimeout(() => toast.classList.remove("show"), 2800);
+    toastTimer = setTimeout(() => toast.classList.remove("show"), 4200);
   }
-  function level() { return Math.floor(progress.xp / 200) + 1; }
-  function updateHeader() {
-    document.getElementById("level-value").textContent = String(level());
-    document.getElementById("xp-value").textContent = String(progress.xp);
+  function header() {
+    document.getElementById("xp-value").textContent = data().xp;
+    document.getElementById("level-value").textContent = Math.floor(data().xp / 200) + 1;
+    document.getElementById("storage-alert").textContent = store.notice;
   }
-  function conceptInfo(id) { return DATA.concepts.find((concept) => concept.id === id); }
-  function universeInfo(id) { return DATA.universes.find((universe) => universe.id === id); }
-  function missionInfo(id) { return DATA.missions.find((mission) => mission.id === id); }
-  function completedCount(universeId) {
-    return DATA.missions.filter((mission) => (!universeId || mission.universe === universeId) && progress.completed[mission.id]).length;
-  }
-  function streakDays() {
-    const days = new Set(progress.trainingDays);
-    let streak = 0;
-    const date = new Date();
-    if (!days.has(localDay(date))) date.setDate(date.getDate() - 1);
-    while (days.has(localDay(date))) {
-      streak += 1;
-      date.setDate(date.getDate() - 1);
+  function render(name, html, { focus = true } = {}) {
+    routeName = name;
+    view.innerHTML = html;
+    document.querySelectorAll(".bottom-nav [data-route]").forEach((item) => {
+      const active = item.dataset.route === name;
+      item.classList.toggle("active", active);
+      if (active) item.setAttribute("aria-current","page");
+      else item.removeAttribute("aria-current");
+    });
+    document.getElementById("app").dataset.screen = name;
+    if (focus) {
+      window.scrollTo(0,0);
+      view.focus({ preventScroll:true });
     }
-    return streak;
+    header();
   }
-  function statusLabel(status) {
-    return { unseen: "Non abordé", review: "À retravailler", building: "En consolidation", mastered: "Acquis" }[status];
+  function save() {
+    store.save();
+    header();
   }
-  function statusClass(status) { return `status-${status}`; }
-  function statusScore(item) {
-    if (item.status === "mastered") return 5;
-    if (item.status === "building") return Math.min(4, Math.max(2, item.correct));
-    if (item.status === "review") return 1;
-    return 0;
+  function tick() {
+    if (!session) return;
+    progressModel.activeTime(data(),session,lastActive);
+    lastActive = Date.now();
   }
-  function recalculateConcept(item) {
-    const total = item.correct + item.wrong;
-    const accuracy = total ? item.correct / total : 0;
-    if (!total) item.status = "unseen";
-    else if (item.wrong > item.correct || (item.wrong > 0 && item.streak === 0)) item.status = "review";
-    else if (item.correct >= 4 && item.streak >= 2 && accuracy >= 0.75 && item.contexts.length >= 2) item.status = "mastered";
-    else item.status = "building";
-    item.nextReview = futureDate(item.status === "mastered" ? 14 : item.status === "building" ? 3 : 1);
+  function pause() {
+    if (!session) return;
+    tick();
+    data().resumeOnLaunch = null;
+    save();
+    session = null;
   }
-  function recordAnswer(mission, isCorrect, isDiagnostic) {
-    const item = progress.concepts[mission.concept] || emptyConcept();
-    if (isCorrect) {
-      item.correct += 1;
-      item.streak += 1;
-      if (!item.contexts.includes(mission.universe)) item.contexts.push(mission.universe);
-    } else {
-      item.wrong += 1;
-      item.streak = 0;
+  function resume(saved) {
+    session = saved;
+    lastActive = Date.now();
+    data().resumeOnLaunch = saved.kind === "diagnostic" ? "diagnostic" : "mission";
+    save();
+    exercise();
+  }
+  function trust(first) {
+    render(first ? "welcome" : "settings",
+      '<section class="hero welcome-card"><p class="eyebrow">Le contrat de confiance</p><h1>Bienvenue dans Fire Rescue English.</h1>' +
+      '<p class="lead">Ici, tu n’as rien à prouver. Au fil de ta carrière, tu as déjà acquis de nombreuses compétences. L’anglais en est une nouvelle à développer.</p>' +
+      '<ul class="principles"><li>L’erreur est le moteur de la réussite.</li><li>La diversité est le moteur de l’engagement.</li><li>La compréhension est le moteur de l’autonomie.</li></ul>' +
+      '<p>Tu vas te tromper, parfois plusieurs fois sur la même notion. C’est normal. Chaque erreur nous aide à adapter ton apprentissage.</p>' +
+      '<p>Il n’y a ni classement, ni comparaison, ni sanction. Tu peux demander de l’aide autant de fois que nécessaire. Si une explication ne te convient pas, on essaiera autrement.</p>' +
+      '<p>Tu peux avancer un peu chaque jour. L’application t’aide à progresser et à développer ta confiance, sans garantie de réussite au concours.</p>' +
+      '<p><strong>Cherche à progresser par rapport à hier, à ton rythme.</strong></p>' +
+      button(first ? "Je suis prêt à commencer" : "Retour aux réglages",first ? "welcome" : "settings","primary") + "</section>");
+  }
+  function home(focus = true) {
+    const p = data();
+    const checkpoint = p.diagnostic.checkpoint;
+    const count = Object.keys(p.completed).length;
+    render("home",
+      '<section class="hero"><p class="eyebrow">Entraînement linguistique · 5 à 15 min</p><h1>L’anglais, mission après mission.</h1>' +
+      '<p class="lead">Entraîne-toi dans des situations familières et suis tes progrès à ton rythme.</p><div class="hero-actions">' +
+      (p.active ? button("Reprendre ma mission","resume","primary") : button("Lancer ma mission du jour","daily","primary")) +
+      button("Commencer en 3 étapes","short") + '</div></section>' +
+      (!p.diagnostic.done ? '<section class="settings-card"><h2>Première prise de service</h2><p>Intègre l’équipe et découvre ton point de départ en 30 situations, à répartir sur plusieurs visites. Tu peux aussi commencer par une autre mission.</p>' +
+        button(checkpoint ? "Reprendre la prise de service · " + (checkpoint.index + 1) + "/30" : "Commencer la prise de service","diagnostic") + "</section>" :
+        '<section class="settings-card"><h2>Première prise de service</h2><p>Ton parcours s’appuie sur tes réponses et continue de s’adapter.</p>' + button("Consulter mon point de départ","diagnostic-summary") + "</section>") +
+      '<div class="stats-strip"><div class="stat"><strong>' + count + '</strong><span>situations pratiquées</span></div><div class="stat"><strong>' + p.xp +
+      '</strong><span>points XP</span></div><div class="stat"><strong>' + p.sessions.filter((entry) => entry.kind !== "diagnostic").length + '</strong><span>missions terminées</span></div></div>' +
+      '<div class="button-row">' + button("Réviser mes points fragiles","review") + button("Défi facultatif","challenge","ghost") + '</div>' +
+      '<p class="app-note">Entraînement linguistique indépendant. Les scènes sont fictives et ne constituent ni une formation SSLIA ni des annales du concours ADP.</p>',{ focus });
+  }
+  function showMissions(worldId) {
+    const world = worlds.get(worldId);
+    const episodes = content.episodes.filter((item) => !world || item.universe === worldId);
+    const exercises = world ? content.original.filter((item) => item.universe === worldId) : [];
+    render("missions", '<h1>' + (world ? safe(world.name) : "Missions") + '</h1><p>' + (world ? safe(world.description) : "Choisis un épisode ou une situation à la carte.") + '</p>' +
+      (world ? button("Tous les univers","missions","ghost") : '<div class="universe-grid">' + content.universes.map((item) =>
+        '<button class="universe-card" style="--accent:' + item.color + '" data-world="' + item.id + '" type="button"><span class="universe-icon" aria-hidden="true">' +
+        item.icon + '</span><span><strong>' + safe(item.name) + '</strong><small>' + safe(item.description) + '</small></span></button>').join("") + '</div>') +
+      '<h2 class="spaced-heading">Épisodes scénarisés</h2><div class="mission-list">' + episodes.map((item) =>
+        '<button class="mission-row compact-row" data-episode="' + item.id + '" type="button"><span><strong>' + safe(item.title) + '</strong><small>' +
+        safe(item.description) + '</small></span><span class="mission-xp">' + item.ids.length + ' étapes</span></button>').join("") + "</div>" +
+      (world ? '<h2 class="spaced-heading">Choisir une situation de départ</h2><p>Chaque choix ouvre une mission de dix étapes dans cet univers.</p><div class="mission-list">' + exercises.map((item) =>
+        '<button class="mission-row compact-row" data-start="' + item.id + '" type="button"><span><strong>' + safe(item.title) + '</strong><small>' +
+        safe(content.mechanics[item.type]) + '</small></span><span class="mission-xp">' + (data().seen.includes(item.id) ? "Déjà vue" : "À découvrir") + '</span></button>').join("") + "</div>" :
+        '<section class="settings-card"><h2>' + content.futureUniverse.name + '</h2><p>Les exercices dédiés et les examens blancs seront proposés quand les modalités officielles seront confirmées.</p></section>') +
+      '<div class="button-row">' + button("Ouvrir le lexique","lexicon") + "</div>");
+  }
+  function start(kind, title, ids, confirmed = false) {
+    if (kind === "diagnostic" ? !ids.length : ids.length !== 10) {
+      say("La mission n’a pas pu être préparée. Essaie un autre univers.");
+      return;
     }
-    item.lastSeen = today();
-    recalculateConcept(item);
-    progress.concepts[mission.concept] = item;
-    if (!isDiagnostic) {
-      const previous = progress.completed[mission.id];
-      if (!previous) progress.xp += isCorrect ? mission.xp : Math.ceil(mission.xp / 2);
-      else if (isCorrect && !previous.correct) progress.xp += Math.floor(mission.xp / 2);
-      progress.completed[mission.id] = {
-        attempts: (previous ? previous.attempts : 0) + 1,
-        correct: Boolean((previous && previous.correct) || isCorrect),
-        completedAt: new Date().toISOString()
-      };
+    if (!confirmed && kind !== "diagnostic" && data().active) {
+      replacement = { kind,title,ids };
+      render("mission",'<section class="exercise-card"><h1>Une mission est en cours</h1><p>Tu peux reprendre cette mission ou commencer une autre session. Les réponses déjà enregistrées restent dans ton bilan.</p><div class="button-row">' +
+        button("Reprendre ma mission","resume","primary") + button("Commencer une nouvelle session","replace","ghost") + "</div></section>");
+      return;
     }
-    saveProgress(true);
-    updateHeader();
+    session = { kind,title,ids:[...ids],index:0,answers:[],startedAt:new Date().toISOString(),seconds:0 };
+    if (kind === "diagnostic") data().diagnostic.checkpoint = session;
+    else data().active = session;
+    prepare();
   }
-  function storageNotice() {
-    return storageAvailable ? "" : '<div class="notice"><strong>Progression non enregistrée.</strong> Le stockage local est bloqué dans ce navigateur. L’application reste utilisable, mais vos acquis seront perdus à la fermeture.</div>';
+  function prepare() {
+    const item = current();
+    session.order = learn.shuffle(item.choices.map((_,i) => i));
+    session.words = [];
+    session.draft = "";
+    session.pair = "";
+    session.aid = null;
+    session.panels = [];
+    session.result = null;
+    data().resumeOnLaunch = session.kind === "diagnostic" ? "diagnostic" : "mission";
+    if (!data().seen.includes(item.id)) data().seen.push(item.id);
+    data().presented.push(item.id);
+    data().presented = data().presented.slice(-240);
+    lastActive = Date.now();
+    save();
+    exercise();
   }
-  function renderHome() {
-    view.innerHTML = `
-      ${storageNotice()}
-      <section class="hero">
-        <p class="eyebrow">Entraînement linguistique · 5 à 15 min</p>
-        <h1>L’anglais, mission après mission.</h1>
-        <p class="lead">Progressez dans des situations familières : prise de garde, piste, secours, intervention et radio. Chaque erreur devient un point d’appui.</p>
-        <div class="hero-actions">
-          ${progress.diagnostic.done
-            ? '<button class="primary" type="button" data-action="daily">Lancer la série du jour</button>'
-            : '<button class="primary" type="button" data-action="diagnostic">Faire le diagnostic</button>'}
-          <button class="secondary" type="button" data-route="review">Réviser mes points fragiles</button>
-        </div>
-      </section>
-      <section class="stats-strip" aria-label="Résumé de progression">
-        <div class="stat"><strong>${completedCount()}</strong><span>missions réalisées</span></div>
-        <div class="stat"><strong>${progress.xp}</strong><span>points XP</span></div>
-        <div class="stat"><strong>${streakDays()}</strong><span>jours de régularité</span></div>
-      </section>
-      <div class="section-head"><div><p class="eyebrow">Terrain d’entraînement</p><h2>Choisissez un univers</h2></div><button class="text-button" data-route="missions" type="button">Tout voir</button></div>
-      <section class="universe-grid">${DATA.universes.map(universeCard).join("")}</section>
-      <p class="app-note">Exercices de langue fictifs. Outil indépendant, sans affiliation au Groupe ADP. Pour les gestes et consignes de terrain, référez-vous à votre formation SSLIA.</p>`;
-    activateNav("home");
-  }
-  function universeCard(universe) {
-    const total = DATA.missions.filter((mission) => mission.universe === universe.id).length;
-    const done = completedCount(universe.id);
-    const percent = Math.round(done / total * 100);
-    return `<button class="universe-card" style="--accent:${universe.color}" type="button" data-universe="${universe.id}">
-      <span class="universe-icon" aria-hidden="true">${universe.icon}</span>
-      <span><strong>${universe.name}</strong><small>${universe.description} · ${done}/${total}</small><span class="progress-line"><span style="width:${percent}%"></span></span></span>
-      <span class="chevron" aria-hidden="true">›</span>
-    </button>`;
-  }
-  function renderMissions(universeId) {
-    const universe = universeId ? universeInfo(universeId) : null;
-    const list = DATA.missions.filter((mission) => !universeId || mission.universe === universeId);
-    view.innerHTML = `
-      <p class="eyebrow">${universe ? universe.name : "Catalogue complet"}</p>
-      <h1>${universe ? universe.description : "51 missions de terrain"}</h1>
-      <p>${universe ? "Chaque mission dure quelques minutes. Vous pouvez les refaire sans perdre de points." : "Explorez les cinq univers ou reprenez une situation déjà rencontrée."}</p>
-      <section class="mission-list">${list.map((mission, index) => {
-        const done = progress.completed[mission.id];
-        return `<button class="mission-row ${done ? "done" : ""}" type="button" data-start="${mission.id}">
-          <span class="mission-index">${done ? "✓" : index + 1}</span>
-          <span><strong>${mission.title}</strong><small>${universeInfo(mission.universe).name} · ${conceptInfo(mission.concept).label}</small></span>
-          <span class="mission-xp">${done ? "Refaire" : `+${mission.xp} XP`}</span>
-        </button>`;
-      }).join("")}</section>`;
-    activateNav("missions");
-  }
-  function reviewMissions() {
-    const due = DATA.concepts.filter((concept) => {
-      const item = progress.concepts[concept.id];
-      return item.status === "review" || (item.nextReview && item.nextReview <= today());
-    }).map((concept) => concept.id);
-    return DATA.missions.filter((mission) => due.includes(mission.concept))
-      .sort((a, b) => Number(Boolean(progress.completed[a.id]?.correct)) - Number(Boolean(progress.completed[b.id]?.correct)));
-  }
-  function renderReview() {
-    const list = reviewMissions().slice(0, 8);
-    view.innerHTML = `
-      <p class="eyebrow">Répétition espacée</p><h1>Révisions ciblées</h1>
-      <p>Les notions fragiles reviennent dans plusieurs situations. Une seule bonne réponse ne suffit pas pour les considérer comme acquises.</p>
-      ${list.length ? `<section class="mission-list">${list.map((mission, index) => `<button class="mission-row" type="button" data-start="${mission.id}"><span class="mission-index">${index + 1}</span><span><strong>${mission.title}</strong><small>${conceptInfo(mission.concept).label} · ${universeInfo(mission.universe).name}</small></span><span class="mission-xp">Réviser</span></button>`).join("")}</section>`
-      : '<section class="empty-state"><h2>Aucune révision urgente</h2><p>Continuez une nouvelle mission : les prochaines révisions apparaîtront ici au bon moment.</p><button class="primary" type="button" data-route="missions">Voir les missions</button></section>'}`;
-    activateNav("review");
-  }
-  function renderProgress() {
-    const mastered = DATA.concepts.filter((concept) => progress.concepts[concept.id].status === "mastered").length;
-    view.innerHTML = `
-      ${storageNotice()}
-      <p class="eyebrow">Tableau de bord</p><h1>Votre progression</h1>
-      <section class="stats-strip"><div class="stat"><strong>${level()}</strong><span>niveau</span></div><div class="stat"><strong>${mastered}/15</strong><span>notions acquises</span></div><div class="stat"><strong>${streakDays()}</strong><span>jours consécutifs</span></div></section>
-      <div class="section-head"><div><p class="eyebrow">Maîtrise</p><h2>15 notions essentielles</h2></div></div>
-      <section class="mastery-grid">${DATA.concepts.map((concept) => {
-        const item = progress.concepts[concept.id];
-        const score = statusScore(item);
-        return `<article class="mastery-row"><div class="mastery-top"><strong>${concept.label}</strong><span class="status-badge ${statusClass(item.status)}">${statusLabel(item.status)}</span></div><div class="concept-meter" style="--meter:${item.status === "mastered" ? "var(--green)" : item.status === "review" ? "var(--red)" : "var(--yellow)"}">${[1,2,3,4,5].map((n) => `<span class="${n <= score ? "filled" : ""}"></span>`).join("")}</div></article>`;
-      }).join("")}</section>
-      <div class="section-head"><div><p class="eyebrow">Sauvegarde</p><h2>Garder vos acquis</h2></div></div>
-      <section class="settings-card"><h3>Exporter la progression</h3><p>Téléchargez un fichier de sauvegarde pour changer de téléphone ou partager un bilan pédagogique.</p><button class="secondary" type="button" data-action="export">Exporter</button></section>
-      <section class="settings-card"><h3>Importer une sauvegarde</h3><p>Restaurez un fichier exporté par Fire Rescue English. L’import remplace la progression de cet appareil après confirmation.</p><label class="ghost" for="import-file">Choisir un fichier</label><input class="file-input" id="import-file" type="file" accept="application/json,.json"></section>
-      <section class="settings-card"><h3>Réinitialiser</h3><p>Efface uniquement la progression enregistrée dans ce navigateur.</p><button class="danger" type="button" data-action="reset">Effacer ma progression</button></section>`;
-    activateNav("progress");
-  }
-  function startMission(id) {
-    session = { ids: [id], index: 0, diagnostic: false };
-    renderExercise();
-  }
-  function startDaily() {
-    const ordered = [...new Set([
-      ...reviewMissions().slice(0, 2),
-      ...DATA.missions.filter((mission) => !progress.completed[mission.id]),
-      ...DATA.missions
-    ])];
-    session = { ids: ordered.slice(0, 5).map((mission) => mission.id), index: 0, diagnostic: false };
-    renderExercise();
+  function startSelected(kind) {
+    const options = { audio:audio.available, reviewOnly:kind === "review", challenge:kind === "challenge" };
+    const config = { daily:"Mission du jour", short:"Mission du jour · en plusieurs temps", review:"Révisions ciblées", challenge:"Défi facultatif" }[kind];
+    const ids = learn.select(data(),10,options).map((item) => item.id);
+    if (kind === "review" && !ids.length) {
+      render("missions",'<section class="empty-state"><h1>Révisions ciblées</h1><p>Aucune révision n’est prévue pour le moment.</p>' + button("Lancer la mission du jour","daily","primary") + '</section>');
+      return;
+    }
+    start(kind,config,ids);
   }
   function startDiagnostic() {
-    session = { ids: ["S01", "A04", "M07", "I04", "C07"], index: 0, diagnostic: true };
-    renderExercise();
+    if (data().diagnostic.done) { diagnosticSummary(); return; }
+    if (data().diagnostic.checkpoint) resume(data().diagnostic.checkpoint);
+    else start("diagnostic","Première prise de service",[learn.diagnosticNext(0,[])]);
   }
-  function renderExercise() {
-    answered = false;
-    selectedWords = [];
-    const mission = missionInfo(session.ids[session.index]);
-    const step = session.index + 1;
-    const total = session.ids.length;
-    const typeLabel = { choice: "Choix guidé", build: "Construction de phrase", listen: "Compréhension orale" }[mission.type];
-    view.innerHTML = `<section class="mission-shell">
-      <div class="mission-meta"><span>${session.diagnostic ? "Diagnostic" : universeInfo(mission.universe).name}</span><div class="mission-progress"><span style="width:${Math.round(step / total * 100)}%"></span></div><span>${step}/${total}</span></div>
-      <article class="exercise-card">
-        <p class="eyebrow">${typeLabel} · ${conceptInfo(mission.concept).label}</p>
-        <h1>${mission.title}</h1>
-        <div class="situation">${mission.situation}</div>
-        <div class="question">${mission.prompt}</div>
-        ${exerciseMarkup(mission)}
-        <div id="feedback-zone"></div>
-      </article>
-      <div class="button-row"><button class="ghost" type="button" data-action="leave-mission">Quitter la mission</button></div>
-    </section>`;
-    activateNav("");
-    view.focus({ preventScroll: true });
+  function diagnosticSummary() {
+    const result = data().diagnostic.result;
+    const strengths = [...new Set(result.filter((row) => row.outcome === "autonomous").map((row) => skills.get(learn.bank.get(row.id).concept).label))];
+    const support = [...new Set(result.filter((row) => row.outcome !== "autonomous").map((row) => skills.get(learn.bank.get(row.id).concept).label))];
+    render("progress", '<p class="eyebrow">Bilan de départ</p><h1>Première prise de service</h1><section class="settings-card"><h2>Compétences déjà mobilisées seul</h2><p>' +
+      safe(strengths.join(" · ") || "Ce premier parcours a surtout permis de repérer des situations à reprendre.") + '</p></section><section class="settings-card"><h2>À travailler ou à vérifier</h2><p>' +
+      safe(support.join(" · ") || "Le parcours va maintenant varier les contextes pour confirmer les premiers repères.") +
+      '</p></section><section class="settings-card"><h2>Ton prochain entraînement</h2><p>La mission du jour alterne nouveautés, reprises et consolidations. Les acquis se confirmeront au fil des séances.</p>' +
+      button("Lancer ma mission du jour","daily","primary") + '</section>');
   }
-  function exerciseMarkup(mission) {
-    if (mission.type === "build") {
-      return `<div id="sentence-zone" class="sentence-zone" aria-label="Phrase construite"></div><div id="word-bank" class="word-bank">${mission.choices.map((word, index) => `<button type="button" class="word-chip" data-word-index="${index}">${word}</button>`).join("")}</div><div class="button-row"><button class="primary" type="button" data-action="check-build" disabled>Vérifier la phrase</button><button class="ghost" type="button" data-action="clear-build">Recommencer</button></div>`;
+  function exercise() {
+    const item = current();
+    const diagnostic = session.kind === "diagnostic";
+    const count = diagnostic ? content.slots.length : session.ids.length;
+    const stage = diagnostic ? ["Arrivée et présentation","Organisation de la garde","En route vers l’aéroport","Échanges avec l’équipe","Compte rendu","Fin de prise de service"][Math.floor(session.index / 5)] : worlds.get(item.universe).name;
+    render("mission", '<section class="mission-shell"><div class="mission-meta"><span>' + safe(session.title) +
+      '</span><span aria-label="Étape ' + (session.index + 1) + ' sur ' + count + '">' + (session.index + 1) + "/" + count +
+      '</span></div><progress class="step-meter" max="' + count + '" value="' + (session.index + 1) + '" aria-label="Avancement"></progress>' +
+      '<article class="exercise-card"><p class="eyebrow">' + safe(stage) + ' · ' + safe(content.mechanics[item.type]) + '</p><h1>' + safe(item.title) +
+      '</h1><div class="situation">' + safe(item.situation) + '</div><p class="question" id="question">' + safe(item.prompt) +
+      '</p><div id="interaction">' + interaction(item) + '</div><div id="aid-zone">' + helpMarkup(item) + '</div>' +
+      '<div id="feedback-zone" aria-live="polite">' + feedback(item) + '</div></article>' +
+      '<div class="button-row">' + button("Mettre en pause","pause","ghost") + '</div></section>');
+  }
+  function interaction(item) {
+    const disabled = session.result ? " disabled" : "";
+    if (item.type === "build") {
+      return '<div id="sentence-zone" class="sentence-zone" aria-label="Phrase construite">' + words(item) + '</div><div id="word-bank" class="word-bank">' +
+        session.order.map((index) => '<button class="word-chip" type="button" data-word="' + index + '"' +
+          (session.result || session.words.includes(index) ? ' aria-disabled="true"' : "") + ">" + safe(item.choices[index]) + '</button>').join("") +
+        '</div><div class="button-row"><button class="primary" type="button" data-action="check-build"' + (session.words.length ? disabled : " disabled") +
+        '>Valider la phrase</button>' + (!session.result ? button("Recommencer","clear-build","ghost") : "") + '</div>';
     }
-    const speech = mission.type === "listen" ? `<button class="speech-button" type="button" data-action="speak" data-text="${escapeAttribute(mission.audio)}"><span aria-hidden="true">◖)))</span> Écouter le message</button>` : "";
-    return `${speech}<div class="answers">${mission.choices.map((choice) => `<button class="choice" type="button" data-answer="${escapeAttribute(choice)}">${choice}</button>`).join("")}</div>`;
-  }
-  function escapeAttribute(value) { return String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"); }
-  function normalize(value) { return value.toLowerCase().replace(/[?.!,']/g, "").replace(/\s+/g, " ").trim(); }
-  function answerMission(value, clicked) {
-    if (answered) return;
-    const mission = missionInfo(session.ids[session.index]);
-    const isCorrect = normalize(value) === normalize(mission.answer);
-    answered = true;
-    recordAnswer(mission, isCorrect, session.diagnostic);
-    document.querySelectorAll(".choice, .word-chip, [data-action='check-build'], [data-action='clear-build']").forEach((button) => { button.disabled = true; });
-    if (clicked && clicked.classList.contains("choice")) clicked.classList.add(isCorrect ? "correct" : "incorrect");
-    if (!isCorrect) {
-      document.querySelectorAll(".choice").forEach((button) => {
-        if (normalize(button.dataset.answer) === normalize(mission.answer)) button.classList.add("correct");
-      });
+    const audioOptions = content.audioTypes.includes(item.type) ? '<div class="audio-controls">' +
+      button("Écouter","speak") + button("Écouter au ralenti","slow","ghost") + '</div>' : "";
+    if (content.written.includes(item.type)) {
+      return audioOptions + '<form id="answer-form"><label for="draft">Ta réponse</label><textarea rows="2" maxlength="320" id="draft" autocomplete="off" autocapitalize="off" spellcheck="false"' +
+        disabled + '>' + safe(session.draft) + '</textarea><button class="primary" type="submit"' + disabled + '>Valider ma réponse</button></form>';
     }
-    const feedback = document.getElementById("feedback-zone");
-    feedback.innerHTML = `<div class="feedback ${isCorrect ? "good" : "learn"}"><strong>${isCorrect ? "Bien joué." : "On ajuste, sans perdre de points."}</strong>${mission.explanation}${isCorrect ? "" : `<br><span class="muted">Réponse attendue : ${mission.answer}</span>`}</div><div class="button-row"><button class="primary" type="button" data-action="continue">${session.index + 1 < session.ids.length ? "Continuer" : "Terminer"}</button></div>`;
-    feedback.querySelector("button").focus();
+    const pairing = item.type === "match";
+    return audioOptions + '<div class="answers">' + session.order.map((index) => {
+      const value = item.choices[index];
+      const wasChosen = session.result?.value === value;
+      const corrected = session.result && item.answer === value;
+      const classes = corrected ? " correct" : wasChosen ? " incorrect" : session.pair === value ? " selected" : "";
+      return '<button class="choice' + classes + '" type="button" data-' + (pairing ? "pair" : "answer") + '="' + safe(value) + '"' +
+        (pairing ? ' aria-pressed="' + (session.pair === value) + '"' : "") + disabled + '>' + safe(value) +
+        (corrected ? ' <span class="answer-state">Référence</span>' : wasChosen ? ' <span class="answer-state">Ton choix</span>' : "") + '</button>';
+    }).join("") + '</div>' + (pairing ? '<div class="button-row"><button class="primary" type="button" data-action="check-pair"' +
+      (!session.pair ? " disabled" : disabled) + '>Valider l’association</button></div>' : "");
   }
-  function continueSession() {
+  function words(item) {
+    return session.words.map((index,i) => '<button class="word-chip" type="button" data-remove="' + i + '"' +
+      (session.result ? " disabled" : "") + ' aria-label="Retirer ' + safe(item.choices[index]) + '">' + safe(item.choices[index]) + "</button>").join("");
+  }
+  function updateWords() {
+    document.getElementById("sentence-zone").innerHTML = words(current());
+    document.querySelectorAll("[data-word]").forEach((node) => {
+      if (session.words.includes(Number(node.dataset.word))) node.setAttribute("aria-disabled","true");
+      else node.removeAttribute("aria-disabled");
+    });
+    view.querySelector('[data-action="check-build"]').disabled = !session.words.length;
+    tick();
+    save();
+  }
+  function hint(item) {
+    if (content.audioTypes.includes(item.type)) return "Réécoute au ralenti et cherche uniquement le mot, le lieu ou le nombre demandé.";
+    if (item.type === "build") return "Repère la personne ou la chose dont on parle, puis le verbe ou l’auxiliaire qui lance la phrase.";
+    return content.guides[item.concept]?.[0] || skills.get(item.concept).logic;
+  }
+  function helpMarkup(item) {
+    if (session.result) return "";
+    const guide = content.guides[item.concept];
+    const alternate = data().concepts[item.concept].wrong + data().concepts[item.concept].unknown >= 2;
+    const explanation = content.audioTypes.includes(item.type) ? content.guides.listening[1] :
+      (alternate && guide ? guide[1] : item.explanation);
+    return '<div class="help-actions">' +
+      button("Un indice","hint","ghost") + button("Une explication","explanation","ghost") +
+      button("Je ne sais pas","unknown","ghost") + '</div>' +
+      (session.panels.includes("hint") ? '<p class="help-panel"><strong>Indice.</strong> ' + safe(hint(item)) + '</p>' : "") +
+      (session.panels.includes("explanation") ? '<p class="help-panel"><strong>' + (alternate ? "Un autre angle." : "Point de repère.") + '</strong> ' +
+        safe(explanation) + '</p>' : "") +
+      (session.panels.includes("transcript") ? '<p class="help-panel"><strong>Entraînement avec transcription.</strong> La voix n’est pas disponible ici. Cette étape sera comptée avec aide si tu la réussis. <span lang="en">' + safe(item.audio) + '</span></p>' : "");
+  }
+  function showHelp(kind) {
+    if (!session || session.result) return;
+    if (!session.panels.includes(kind)) session.panels.push(kind);
+    if (session.aid !== "explanation") session.aid = kind === "hint" ? "hint" : "explanation";
+    tick();
+    save();
+    document.getElementById("aid-zone").innerHTML = helpMarkup(current());
+  }
+  function feedback(item) {
+    if (!session.result) return "";
+    const { outcome,value } = session.result;
+    const success = ["autonomous","hinted","explained"].includes(outcome);
+    const guide = content.guides[item.concept];
+    const anotherAngle = guide && !success && data().concepts[item.concept].wrong + data().concepts[item.concept].unknown >= 2;
+    const reference = [item.answer, ...item.alternatives].map(safe).join(" · ");
+    const audioReview = content.audioTypes.includes(item.type) ? '<p><strong>Transcription</strong> <span lang="en">' + safe(item.audio) + '</span></p>' : "";
+    return '<div class="feedback ' + (success ? "good" : "learn") + '"><strong>' + outcomeLabels[outcome] + '</strong>' +
+      (outcome === "compare" ? '<p>Ta formulation ne figure pas parmi les références. Elle peut être valable. Compare le sens et la construction.</p>' : "") +
+      (!success && value ? '<p>Ta réponse : ' + safe(value) + '</p>' : "") +
+      '<p>' + safe(item.explanation) + '</p><p><strong>Référence</strong> ' + reference + '</p>' + audioReview +
+      (anotherAngle ? '<p><strong>Un autre angle</strong> ' + safe(guide[1]) + '</p>' : "") + '</div>' +
+      '<div class="button-row">' + button(session.index + 1 === (session.kind === "diagnostic" ? content.slots.length : session.ids.length) ? "Terminer" : "Continuer","next","primary") +
+      (session.kind === "short" && session.index === 2 ? button("Faire une pause ici","pause","ghost") : "") + '</div>';
+  }
+  function answer(value) {
+    if (!session || session.result || (value !== null && !value.trim())) return;
+    const item = current();
+    tick();
+    progressModel.record(data(),session,value);
+    save();
+    document.getElementById("interaction").innerHTML = interaction(item);
+    document.getElementById("aid-zone").innerHTML = "";
+    const zone = document.getElementById("feedback-zone");
+    zone.innerHTML = feedback(item);
+    zone.querySelector("button").focus();
+  }
+  function advance() {
+    if (!session?.result) return;
+    tick();
+    if (session.kind === "diagnostic") {
+      const id = learn.diagnosticNext(session.index + 1,session.answers);
+      if (id) session.ids.push(id);
+    }
     if (session.index + 1 < session.ids.length) {
       session.index += 1;
-      renderExercise();
+      prepare();
       return;
     }
-    if (session.diagnostic) {
-      progress.diagnostic = { done: true, completedAt: new Date().toISOString() };
-      saveProgress();
-      session = null;
-      showToast("Diagnostic terminé : votre parcours est prêt.");
-      renderHome();
-      return;
-    }
+    const completed = session;
+    progressModel.finish(data(),completed);
+    save();
     session = null;
-    showToast(storageAvailable ? "Entraînement terminé. Progression enregistrée." : "Entraînement terminé. Le stockage local est indisponible.");
-    renderHome();
+    if (completed.kind === "diagnostic") diagnosticSummary();
+    else render("mission", '<section class="exercise-card"><p class="eyebrow">Entraînement terminé</p><h1>' + safe(completed.title) +
+      '</h1><p>' + completed.answers.filter((entry) => entry.outcome === "autonomous").length +
+      ' réussites autonomes sur ' + completed.answers.length + ' situations. Les compétences à revoir alimentent les prochaines missions.</p><div class="button-row">' +
+      button("Retour à l’accueil","home","primary") + button("Voir ma progression","progress") + '</div></section>');
   }
-  function updateWordBuilder() {
-    const mission = missionInfo(session.ids[session.index]);
-    const zone = document.getElementById("sentence-zone");
-    const bank = document.getElementById("word-bank");
-    zone.innerHTML = selectedWords.map((index, position) => `<button class="word-chip" type="button" data-selected-position="${position}">${mission.choices[index]}</button>`).join("");
-    bank.querySelectorAll("[data-word-index]").forEach((button) => { button.disabled = selectedWords.includes(Number(button.dataset.wordIndex)); });
-    document.querySelector("[data-action='check-build']").disabled = selectedWords.length === 0;
+
+  function progressScreen() {
+    const p = data();
+    const owned = Object.keys(p.distinctions);
+    const autonomous = p.history.filter((entry) => entry.outcome === "autonomous").length;
+    const assisted = p.history.filter((entry) => ["hinted","explained"].includes(entry.outcome)).length;
+    const recent = p.sessions.filter((entry) => entry.kind !== "diagnostic");
+    const now = new Date();
+    now.setDate(now.getDate() - 6);
+    const thisWeek = p.trainingDays.filter((date) => date >= learn.day(now)).length;
+    const mastered = content.concepts.filter((item) => p.concepts[item.id].status === "mastered" && !p.concepts[item.id].legacy).length;
+    const reviews = content.concepts.filter((item) => {
+      const skill = p.concepts[item.id];
+      return skill.status === "review" || (skill.nextReview && skill.nextReview <= learn.day());
+    });
+    render("progress", '<h1>Ma progression</h1><div class="stats-strip"><div class="stat"><strong>' + recent.length +
+      '</strong><span>missions terminées</span></div><div class="stat"><strong>' + (p.seconds ? safe(time(p.seconds)) : "0 min") +
+      '</strong><span>temps actif estimé</span></div><div class="stat"><strong>' + mastered + '</strong><span>acquis confirmés</span></div></div>' +
+      '<section class="settings-card"><h2>Mes objectifs</h2><p>' + thisWeek + ' jour(s) d’entraînement sur les 7 derniers jours · objectif personnel ' +
+      p.prefs.weeklyGoal + '. ' + reviews.length + ' notion(s) à revoir.</p><p>Sur les réponses enregistrées dans cette version : ' + autonomous +
+      ' autonomes, ' + assisted + ' assistées.</p><div class="button-row">' + button("Partager mon bilan","share","primary") +
+      button("Réviser","review") + '</div></section>' +
+      '<h2 class="spaced-heading">Qualifications virtuelles</h2><div class="mastery-grid">' + Object.entries(learn.distinctions).map(([id,[label,criteria]]) =>
+        '<article class="mastery-row"><strong>' + label + '</strong><p>' + criteria + '</p><span class="status-badge ' +
+        (owned.includes(id) ? "status-mastered" : "status-unseen") + '">' + (owned.includes(id) ? "Obtenue · " + p.distinctions[id] : "À découvrir") +
+        '</span></article>').join("") + '</div><h2 class="spaced-heading">Mes compétences</h2><div class="mastery-grid">' +
+      content.concepts.map(({ id,label }) => {
+        const skill = p.concepts[id];
+        const signals = Object.entries(skill.signals).filter(([,n]) => n >= 2).map(([signal]) => learn.signals[signal]);
+        const goal = skill.nextReview ? 'Révision prévue le ' + skill.nextReview : '';
+        return '<article class="mastery-row"><div class="mastery-top"><strong>' + safe(label) + '</strong><span class="status-badge status-' + skill.status + '">' +
+          (skill.legacy ? "Acquis antérieur · à confirmer" : learn.labels[skill.status]) + '</span></div>' +
+          (goal ? '<small>' + safe(goal) + '</small>' : "") + (signals.length ? '<small>' + safe(signals.join(" · ")) + '</small>' : "") + '</article>';
+      }).join("") + '</div><h2 class="spaced-heading">Historique récent</h2>' + (p.sessions.length ? '<ul class="session-log">' +
+      [...p.sessions].reverse().slice(0,10).map((row) => '<li><strong>' + safe(row.title) + '</strong><small>' + row.day + " · " +
+        row.autonomous + ' autonomes · ' + row.assisted + ' assistées</small></li>').join("") + '</ul>' :
+      '<p>Les missions terminées apparaîtront ici.</p>'));
   }
-  function speak(text) {
-    if (!("speechSynthesis" in window)) {
-      showToast("La synthèse vocale n’est pas disponible sur ce navigateur.");
-      return;
-    }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "en-GB";
-    utterance.rate = 0.82;
-    utterance.onerror = (event) => {
-      if (event.error !== "canceled" && event.error !== "interrupted") {
-        showToast("La voix anglaise n’est pas disponible sur cet appareil.");
-      }
-    };
-    window.speechSynthesis.speak(utterance);
+  function settings() {
+    const voices = audio.voices();
+    const voice = data().prefs.voice;
+    render("settings", '<h1>Réglages</h1><section class="settings-card"><h2>Apprentissage</h2><label for="weekly-goal">Mon objectif sur 7 jours</label>' +
+      '<select id="weekly-goal">' + [1,3,5].map((n) => '<option value="' + n + '"' + (n === data().prefs.weeklyGoal ? " selected" : "") +
+        '>' + n + ' jour' + (n > 1 ? "s" : "") + '</option>').join("") + '</select><div class="button-row">' + button("Relire le contrat de confiance","trust") +
+      '</div></section><section class="settings-card"><h2>Voix anglaise</h2><p>Le navigateur fournit les voix. Sans voix locale, l’écoute peut nécessiter une connexion.</p>' +
+      '<label for="voice">Voix</label><select id="voice"><option value="">Automatique</option>' +
+      voices.map((option) => '<option value="' + safe(option.voiceURI) + '"' + (option.voiceURI === voice ? " selected" : "") + '>' +
+      safe(option.name + " (" + option.lang + ")") + '</option>').join("") + '</select>' +
+      '<div class="button-row">' + button("Tester la voix","test-voice") + '</div></section><section class="settings-card"><h2>Sauvegarde locale</h2>' +
+      '<p>Exporte tes acquis pour les conserver ou les restaurer sur un autre appareil. L’import demande une confirmation avant de remplacer la progression locale.</p>' +
+      '<div class="button-row">' + button("Exporter la sauvegarde","export") + '</div><label class="spaced-heading" for="import-file">Importer une sauvegarde JSON</label>' +
+      '<input id="import-file" type="file" accept="application/json,.json"></section><section class="settings-card"><h2>Installation et hors ligne</h2>' +
+      '<p>Depuis Safari sur iPhone, ouvre Partager puis Sur l’écran d’accueil. Sur Android, utilise le menu de Chrome. Après mise en cache, les exercices écrits restent accessibles hors ligne.</p>' +
+      '<p class="app-note">Version <span id="app-version">2.0.0</span></p></section>');
   }
-  function exportProgress() {
-    const payload = { application: "Fire Rescue English", exportedAt: new Date().toISOString(), schemaVersion: SCHEMA_VERSION, progress };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
+  function lexicon() {
+    render("missions", '<h1>Lexique</h1><p>' + content.lexicon.length + ' mots et expressions en contexte. Tu peux écouter leur prononciation.</p>' +
+      content.universes.map((world) => '<details class="settings-card"><summary>' + safe(world.name) + '</summary><ul class="lexicon-list">' +
+        content.lexicon.filter((item) => item.universe === world.id).map((item) => '<li><span><strong lang="en">' + safe(item.en) +
+          '</strong><small>' + safe(item.fr) + '</small></span><button class="ghost" type="button" data-read="' + safe(item.en) +
+          '" aria-label="Écouter ' + safe(item.en) + '">Écouter</button></li>').join("") + '</ul></details>').join(""));
+  }
+  function download(name, text, type) {
+    const url = URL.createObjectURL(new Blob([text],{ type }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = `fire-rescue-english-${today()}.json`;
+    link.download = name;
     document.body.append(link);
     link.click();
     link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showToast("Sauvegarde exportée.");
+    setTimeout(() => URL.revokeObjectURL(url),2000);
   }
-  function importProgress(file) {
+  function exportFile() {
+    const report = { application:"Fire Rescue English",schemaVersion:progressModel.schema,exportedAt:new Date().toISOString(),progress:data() };
+    download("fire-rescue-english-" + learn.day() + ".json",JSON.stringify(report,null,2),"application/json");
+    say("Sauvegarde exportée.");
+  }
+  async function importFile(file) {
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const payload = JSON.parse(reader.result);
-        const source = payload && payload.progress ? payload.progress : payload;
-        if (!source || typeof source !== "object" || (!source.completed && !source.concepts)) throw new Error("invalid");
-        if (!window.confirm("Remplacer la progression de cet appareil par cette sauvegarde ?")) return;
-        progress = normalizeProgress(source);
-        saveProgress();
-        updateHeader();
-        renderProgress();
-        showToast("Progression restaurée.");
-      } catch (error) {
-        showToast("Ce fichier n’est pas une sauvegarde valide.");
-      }
-    };
-    reader.readAsText(file);
+    try {
+      if (file.size > 2000000) throw new Error("file too large");
+      const next = progressModel.parseBackup(await file.text());
+      if (!window.confirm("Remplacer la progression de cet appareil par cette sauvegarde ?")) return;
+      session = null;
+      store.replace(next);
+      settings();
+      say(store.notice ? "Sauvegarde ouverte pour cette session." : "Progression restaurée.");
+    } catch { say("Ce fichier n’est pas une sauvegarde Fire Rescue English valide."); }
   }
-  function resetProgress() {
-    if (!window.confirm("Effacer toute la progression enregistrée sur cet appareil ?")) return;
-    progress = freshProgress();
-    if (storageAvailable) localStorage.removeItem(STORAGE_KEY);
-    updateHeader();
-    renderProgress();
-    showToast("Progression effacée.");
+  function reportText() {
+    const p = data();
+    const statuses = ["mastered","building","review"].map((status) => learn.labels[status] + " : " +
+      (content.concepts.filter(({ id }) => p.concepts[id].status === status && !p.concepts[id].legacy).map((item) => item.label).join(", ") || "aucune"));
+    const difficulties = content.concepts.flatMap(({ id,label }) => Object.entries(p.concepts[id].signals).filter(([,count]) => count >= 2)
+      .map(([signal,count]) => label + " — " + learn.signals[signal] + " (" + count + ")"));
+    const due = content.concepts.filter(({ id }) => p.concepts[id].nextReview)
+      .sort((a,b) => p.concepts[a.id].nextReview.localeCompare(p.concepts[b.id].nextReview)).slice(0,5)
+      .map(({ id,label }) => label + " (" + p.concepts[id].nextReview + ")");
+    return ["Fire Rescue English — bilan pédagogique",learn.day(), "XP : " + p.xp + " · Temps actif estimé : " + (p.seconds ? time(p.seconds) : "0 min"),
+      "Missions terminées : " + p.sessions.filter((entry) => entry.kind !== "diagnostic").length + " · Situations pratiquées : " + Object.keys(p.completed).length,
+      "Réponses autonomes : " + p.history.filter((entry) => entry.outcome === "autonomous").length,
+      "Réponses assistées : " + p.history.filter((entry) => ["hinted","explained"].includes(entry.outcome)).length,
+      ...statuses, "Difficultés récurrentes : " + (difficulties.join(" ; ") || "aucune détectée"),
+      "Prochaines révisions : " + (due.join(", ") || "aucune programmée"),
+      "Dernières missions : " + p.sessions.slice(-5).map((entry) => entry.day + " " + entry.title + " (" + entry.autonomous + " autonomes)").join(" ; ")
+    ].join("\n");
   }
-  function activateNav(route) {
-    document.querySelectorAll(".bottom-nav [data-route]").forEach((button) => button.classList.toggle("active", button.dataset.route === route || (route === "universe" && button.dataset.route === "missions")));
+  async function share() {
+    const text = reportText();
+    if (navigator.share) {
+      try { await navigator.share({ title:"Mon bilan Fire Rescue English",text }); return; }
+      catch (error) { if (error.name === "AbortError") return; }
+    }
+    render("progress", '<h1>Partager mon bilan</h1><p>Tu choisis qui reçoit ce bilan.</p><label for="report">Aperçu du bilan</label>' +
+      '<textarea readonly id="report" rows="12">' + safe(text) + '</textarea><div class="button-row">' +
+      button("Copier","copy","primary") + button("Télécharger","report-file") + button("Retour","progress","ghost") + '</div>');
+  }
+  function play(text, slow = false, inExercise = false) {
+    audio.speak(text,{ slow,preference:data().prefs.voice,unavailable() {
+      if (inExercise && session) {
+        if (session.result) say("Voix indisponible. La transcription est affichée dans la correction.");
+        else showHelp("transcript");
+      } else say("Voix anglaise indisponible sur cet appareil.");
+    } });
   }
   function route(name) {
-    if (name === "home") renderHome();
-    else if (name === "missions") renderMissions();
-    else if (name === "review") renderReview();
-    else if (name === "progress") renderProgress();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    pause();
+    if (name === "home") home();
+    else if (name === "missions") showMissions();
+    else if (name === "progress") progressScreen();
+    else if (name === "settings") settings();
   }
-
+  function action(name) {
+    if (["home","missions","progress","settings"].includes(name)) { route(name); return; }
+    if (["short","daily","review","challenge"].includes(name)) { pause(); startSelected(name); return; }
+    switch (name) {
+      case "welcome": data().prefs.welcomed = true; save(); home(); break;
+      case "trust": trust(false); break;
+      case "diagnostic": pause(); startDiagnostic(); break;
+      case "diagnostic-summary": diagnosticSummary(); break;
+      case "resume": if (data().active) resume(data().active); break;
+      case "replace": if (replacement) { start(replacement.kind,replacement.title,replacement.ids,true); replacement = null; } break;
+      case "pause": pause(); home(); break;
+      case "hint": case "explanation": showHelp(name); break;
+      case "unknown": answer(null); break;
+      case "check-pair": if (session?.pair) answer(session.pair); break;
+      case "check-build": if (session?.words.length) answer(session.words.map((index) => current().choices[index]).join(" ")); break;
+      case "clear-build": if (session && !session.result) { session.words = []; updateWords(); } break;
+      case "next": advance(); break;
+      case "speak": case "slow": if (session) play(current().audio,name === "slow",true); break;
+      case "test-voice": play("Fire Rescue English. Welcome to your first shift."); break;
+      case "lexicon": lexicon(); break;
+      case "export": exportFile(); break;
+      case "share": void share(); break;
+      case "copy":
+        if (navigator.clipboard) navigator.clipboard.writeText(reportText()).then(() => say("Bilan copié.")).catch(() => say("Sélectionne le texte pour le copier ou télécharge le bilan."));
+        else say("Sélectionne le texte pour le copier ou télécharge le bilan.");
+        break;
+      case "report-file": download("bilan-fire-rescue-" + learn.day() + ".txt",reportText(),"text/plain;charset=utf-8"); break;
+    }
+  }
   document.addEventListener("click", (event) => {
     const target = event.target.closest("button");
-    if (!target) return;
-    if (target.dataset.route) route(target.dataset.route);
-    else if (target.dataset.universe) renderMissions(target.dataset.universe);
-    else if (target.dataset.start) startMission(target.dataset.start);
-    else if (target.dataset.answer !== undefined) answerMission(target.dataset.answer, target);
-    else if (target.dataset.wordIndex !== undefined) { selectedWords.push(Number(target.dataset.wordIndex)); updateWordBuilder(); }
-    else if (target.dataset.selectedPosition !== undefined) { selectedWords.splice(Number(target.dataset.selectedPosition), 1); updateWordBuilder(); }
-    else if (target.dataset.action === "clear-build") { selectedWords = []; updateWordBuilder(); }
-    else if (target.dataset.action === "check-build") {
-      const mission = missionInfo(session.ids[session.index]);
-      answerMission(selectedWords.map((index) => mission.choices[index]).join(" "), target);
+    if (!target || target.disabled || target.getAttribute("aria-disabled") === "true") return;
+    const item = target.dataset;
+    if (item.route) { if (data().prefs.welcomed) route(item.route); }
+    else if (item.action) action(item.action);
+    else if (item.world) showMissions(item.world);
+    else if (item.episode) {
+      const episode = content.episodes.find(({ id }) => id === item.episode);
+      start("episode",episode.title,episode.ids);
+    } else if (item.start) {
+      const first = learn.bank.get(item.start);
+      const followup = learn.select(data(),9,{ universe:first.universe, exclude:[first.id],audio:audio.available });
+      start("single",worlds.get(first.universe).name + " · " + first.title,[first.id,...followup.map((entry) => entry.id)]);
     }
-    else if (target.dataset.action === "speak") speak(target.dataset.text);
-    else if (target.dataset.action === "continue") continueSession();
-    else if (target.dataset.action === "diagnostic") startDiagnostic();
-    else if (target.dataset.action === "daily") startDaily();
-    else if (target.dataset.action === "leave-mission") { session = null; renderHome(); }
-    else if (target.dataset.action === "export") exportProgress();
-    else if (target.dataset.action === "reset") resetProgress();
+    else if (item.read) play(item.read);
+    else if (session && !session.result) {
+      if (item.answer !== undefined) answer(item.answer);
+      else if (item.pair !== undefined) {
+        session.pair = item.pair;
+        tick();
+        save();
+        document.querySelectorAll("[data-pair]").forEach((node) => {
+          node.setAttribute("aria-pressed",String(node.dataset.pair === item.pair));
+          node.classList.toggle("selected",node.dataset.pair === item.pair);
+        });
+        view.querySelector('[data-action="check-pair"]').disabled = false;
+      } else if (item.word !== undefined) { session.words.push(Number(item.word)); updateWords(); }
+      else if (item.remove !== undefined) {
+        const [index] = session.words.splice(Number(item.remove),1);
+        updateWords();
+        view.querySelector('[data-word="' + index + '"]')?.focus();
+      }
+    }
   });
-  document.addEventListener("change", (event) => {
-    if (event.target.id === "import-file") importProgress(event.target.files[0]);
+  document.addEventListener("submit",(event) => {
+    if (event.target.id !== "answer-form") return;
+    event.preventDefault();
+    answer(session.draft);
   });
-  window.addEventListener("hashchange", () => {
-    const name = location.hash.replace("#", "");
-    if (["home", "missions", "review", "progress"].includes(name)) route(name);
+  document.addEventListener("input",(event) => {
+    if (event.target.id === "draft" && session && !session.result) {
+      session.draft = event.target.value.slice(0,320);
+      tick();
+      save();
+    }
   });
-
-  updateHeader();
-  renderHome();
+  document.addEventListener("change",(event) => {
+    const { id,value,files } = event.target;
+    if (id === "import-file") { void importFile(files[0]); event.target.value = ""; }
+    else if (id === "weekly-goal") { data().prefs.weeklyGoal = Number(value); save(); }
+    else if (id === "voice") { data().prefs.voice = value; save(); }
+  });
+  document.addEventListener("visibilitychange",() => {
+    if (document.hidden && session) { tick(); save(); }
+    else lastActive = Date.now();
+  });
+  window.addEventListener("pagehide",() => { if (session && !document.hidden) { tick(); save(); } });
+  window.addEventListener("pageshow",() => { lastActive = Date.now(); });
+  window.speechSynthesis?.addEventListener("voiceschanged",() => {
+    const select = routeName === "settings" && document.getElementById("voice");
+    if (!select) return;
+    const voices = audio.voices();
+    for (const voice of voices) {
+      if ([...select.options].some((option) => option.value === voice.voiceURI)) continue;
+      const option = document.createElement("option");
+      option.value = voice.voiceURI;
+      option.textContent = voice.name + " (" + voice.lang + ")";
+      option.selected = option.value === data().prefs.voice;
+      select.append(option);
+    }
+  });
+  if (!data().prefs.welcomed) trust(true);
+  else if (data().resumeOnLaunch === "diagnostic") resume(data().diagnostic.checkpoint);
+  else if (data().resumeOnLaunch === "mission") resume(data().active);
+  else home(false);
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+    window.addEventListener("load",() => navigator.serviceWorker.register("sw.js",{ updateViaCache:"none" }).catch(() => {}));
   }
 }());

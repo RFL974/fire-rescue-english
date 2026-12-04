@@ -1,11 +1,11 @@
 const CACHE_PREFIX = "fire-rescue-english-";
-const CACHE = CACHE_PREFIX + "v1";
+const VERSION = "2.0.0";
+const CACHE = CACHE_PREFIX + VERSION;
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css",
-  "./missions.js",
-  "./app.js",
+  ...["styles.css", "missions.js", "pedagogy.js", "variations.js", "learning.js", "progress.js", "audio.js", "app.js"]
+    .map((file) => "./" + file + "?v=" + VERSION),
   "./manifest.webmanifest",
   "./assets/icon.svg",
   "./assets/icon-192.png",
@@ -13,7 +13,9 @@ const ASSETS = [
 ];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((cache) =>
+    cache.addAll(ASSETS.map((file) => new Request(new URL(file, self.registration.scope), { cache: "reload" })))
+  ).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
@@ -24,19 +26,10 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || !url.href.startsWith(self.registration.scope)) return;
   if (event.request.mode !== "navigate" && !ASSETS.some((path) => new URL(path, self.registration.scope).href === url.href)) return;
-  event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (response.ok && event.request.mode !== "navigate") {
-          const copy = response.clone();
-          event.waitUntil(caches.open(CACHE).then((cache) => cache.put(event.request, copy)).catch(() => {}));
-        }
-        return response;
-      })
-      .catch(async () => {
-        const cache = await caches.open(CACHE);
-        const cached = await cache.match(event.request);
-        return cached || (event.request.mode === "navigate" && await cache.match("./index.html")) || Response.error();
-      })
-  );
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    if (event.request.mode !== "navigate") return await cache.match(event.request) || fetch(event.request);
+    try { return await fetch(event.request, { cache: "no-cache" }); }
+    catch { return await cache.match("./index.html") || Response.error(); }
+  })());
 });
