@@ -1,0 +1,13 @@
+{
+  "name": "fire-rescue-english",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Application statique d'entraînement à l'anglais pour le secours aéroportuaire.",
+  "scripts": {
+    "icons": "node scripts/create-icons.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
