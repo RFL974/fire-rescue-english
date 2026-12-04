@@ -7,20 +7,22 @@
   const view = document.getElementById("view");
   const toast = document.getElementById("toast");
   let storageAvailable = true;
-  let currentRoute = "home";
-  let currentUniverse = null;
   let session = null;
   let selectedWords = [];
   let answered = false;
   let toastTimer;
 
-  function today() { return new Date().toISOString().slice(0, 10); }
+  function localDay(date) {
+    const pad = (part) => String(part).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  }
+  function today() { return localDay(new Date()); }
   function futureDate(days) {
     const date = new Date();
     date.setDate(date.getDate() + days);
-    return date.toISOString().slice(0, 10);
+    return localDay(date);
   }
-  function emptyConcept() { return { correct: 0, wrong: 0, streak: 0, lastSeen: null, nextReview: null, status: "unseen" }; }
+  function emptyConcept() { return { correct: 0, wrong: 0, streak: 0, contexts: [], lastSeen: null, nextReview: null, status: "unseen" }; }
   function freshProgress() {
     const conceptProgress = {};
     DATA.concepts.forEach((concept) => { conceptProgress[concept.id] = emptyConcept(); });
@@ -60,6 +62,9 @@
         correct: Math.max(0, Number(item.correct) || 0),
         wrong: Math.max(0, Number(item.wrong) || 0),
         streak: Math.max(0, Number(item.streak) || 0),
+        contexts: [...new Set(DATA.missions.filter((mission) => mission.concept === concept.id && (
+          base.completed[mission.id]?.correct || (Array.isArray(item.contexts) && item.contexts.includes(mission.universe))
+        )).map((mission) => mission.universe))],
         lastSeen: typeof item.lastSeen === "string" ? item.lastSeen : null,
         nextReview: typeof item.nextReview === "string" ? item.nextReview : null,
         status: ["unseen", "review", "building", "mastered"].includes(item.status) ? item.status : "unseen"
@@ -87,10 +92,10 @@
   }
   let progress = loadProgress();
 
-  function saveProgress() {
+  function saveProgress(training = false) {
     progress.version = SCHEMA_VERSION;
     progress.updatedAt = new Date().toISOString();
-    if (!progress.trainingDays.includes(today())) progress.trainingDays.push(today());
+    if (training && !progress.trainingDays.includes(today())) progress.trainingDays.push(today());
     progress.trainingDays = progress.trainingDays.slice(-180);
     if (!storageAvailable) return;
     try {
@@ -121,7 +126,8 @@
     const days = new Set(progress.trainingDays);
     let streak = 0;
     const date = new Date();
-    while (days.has(date.toISOString().slice(0, 10))) {
+    if (!days.has(localDay(date))) date.setDate(date.getDate() - 1);
+    while (days.has(localDay(date))) {
       streak += 1;
       date.setDate(date.getDate() - 1);
     }
@@ -142,7 +148,7 @@
     const accuracy = total ? item.correct / total : 0;
     if (!total) item.status = "unseen";
     else if (item.wrong > item.correct || (item.wrong > 0 && item.streak === 0)) item.status = "review";
-    else if (item.correct >= 4 && item.streak >= 2 && accuracy >= 0.75) item.status = "mastered";
+    else if (item.correct >= 4 && item.streak >= 2 && accuracy >= 0.75 && item.contexts.length >= 2) item.status = "mastered";
     else item.status = "building";
     item.nextReview = futureDate(item.status === "mastered" ? 14 : item.status === "building" ? 3 : 1);
   }
@@ -151,6 +157,7 @@
     if (isCorrect) {
       item.correct += 1;
       item.streak += 1;
+      if (!item.contexts.includes(mission.universe)) item.contexts.push(mission.universe);
     } else {
       item.wrong += 1;
       item.streak = 0;
@@ -161,21 +168,20 @@
     if (!isDiagnostic) {
       const previous = progress.completed[mission.id];
       if (!previous) progress.xp += isCorrect ? mission.xp : Math.ceil(mission.xp / 2);
+      else if (isCorrect && !previous.correct) progress.xp += Math.floor(mission.xp / 2);
       progress.completed[mission.id] = {
         attempts: (previous ? previous.attempts : 0) + 1,
         correct: Boolean((previous && previous.correct) || isCorrect),
         completedAt: new Date().toISOString()
       };
     }
-    saveProgress();
+    saveProgress(true);
     updateHeader();
   }
   function storageNotice() {
     return storageAvailable ? "" : '<div class="notice"><strong>Progression non enregistrée.</strong> Le stockage local est bloqué dans ce navigateur. L’application reste utilisable, mais vos acquis seront perdus à la fermeture.</div>';
   }
   function renderHome() {
-    currentRoute = "home";
-    const next = nextMission();
     view.innerHTML = `
       ${storageNotice()}
       <section class="hero">
@@ -184,7 +190,7 @@
         <p class="lead">Progressez dans des situations familières : prise de garde, piste, secours, intervention et radio. Chaque erreur devient un point d’appui.</p>
         <div class="hero-actions">
           ${progress.diagnostic.done
-            ? `<button class="primary" type="button" data-start="${next.id}">Lancer la mission du jour</button>`
+            ? '<button class="primary" type="button" data-action="daily">Lancer la série du jour</button>'
             : '<button class="primary" type="button" data-action="diagnostic">Faire le diagnostic</button>'}
           <button class="secondary" type="button" data-route="review">Réviser mes points fragiles</button>
         </div>
@@ -210,8 +216,6 @@
     </button>`;
   }
   function renderMissions(universeId) {
-    currentRoute = universeId ? "universe" : "missions";
-    currentUniverse = universeId || null;
     const universe = universeId ? universeInfo(universeId) : null;
     const list = DATA.missions.filter((mission) => !universeId || mission.universe === universeId);
     view.innerHTML = `
@@ -228,25 +232,16 @@
       }).join("")}</section>`;
     activateNav("missions");
   }
-  function nextMission() {
-    const dueConcepts = new Set(DATA.concepts.filter((concept) => {
-      const item = progress.concepts[concept.id];
-      return item.status === "review" || (item.nextReview && item.nextReview <= today());
-    }).map((concept) => concept.id));
-    return DATA.missions.find((mission) => dueConcepts.has(mission.concept) && !progress.completed[mission.id])
-      || DATA.missions.find((mission) => !progress.completed[mission.id])
-      || DATA.missions[Math.floor(Math.random() * DATA.missions.length)];
-  }
   function reviewMissions() {
     const due = DATA.concepts.filter((concept) => {
       const item = progress.concepts[concept.id];
       return item.status === "review" || (item.nextReview && item.nextReview <= today());
     }).map((concept) => concept.id);
-    return DATA.missions.filter((mission) => due.includes(mission.concept)).slice(0, 8);
+    return DATA.missions.filter((mission) => due.includes(mission.concept))
+      .sort((a, b) => Number(Boolean(progress.completed[a.id]?.correct)) - Number(Boolean(progress.completed[b.id]?.correct)));
   }
   function renderReview() {
-    currentRoute = "review";
-    const list = reviewMissions();
+    const list = reviewMissions().slice(0, 8);
     view.innerHTML = `
       <p class="eyebrow">Répétition espacée</p><h1>Révisions ciblées</h1>
       <p>Les notions fragiles reviennent dans plusieurs situations. Une seule bonne réponse ne suffit pas pour les considérer comme acquises.</p>
@@ -255,7 +250,6 @@
     activateNav("review");
   }
   function renderProgress() {
-    currentRoute = "progress";
     const mastered = DATA.concepts.filter((concept) => progress.concepts[concept.id].status === "mastered").length;
     view.innerHTML = `
       ${storageNotice()}
@@ -275,6 +269,15 @@
   }
   function startMission(id) {
     session = { ids: [id], index: 0, diagnostic: false };
+    renderExercise();
+  }
+  function startDaily() {
+    const ordered = [...new Set([
+      ...reviewMissions().slice(0, 2),
+      ...DATA.missions.filter((mission) => !progress.completed[mission.id]),
+      ...DATA.missions
+    ])];
+    session = { ids: ordered.slice(0, 5).map((mission) => mission.id), index: 0, diagnostic: false };
     renderExercise();
   }
   function startDiagnostic() {
@@ -344,7 +347,7 @@
       return;
     }
     session = null;
-    showToast(storageAvailable ? "Mission terminée. Progression enregistrée." : "Mission terminée. Le stockage local est indisponible.");
+    showToast(storageAvailable ? "Entraînement terminé. Progression enregistrée." : "Entraînement terminé. Le stockage local est indisponible.");
     renderHome();
   }
   function updateWordBuilder() {
@@ -440,6 +443,7 @@
     else if (target.dataset.action === "speak") speak(target.dataset.text);
     else if (target.dataset.action === "continue") continueSession();
     else if (target.dataset.action === "diagnostic") startDiagnostic();
+    else if (target.dataset.action === "daily") startDaily();
     else if (target.dataset.action === "leave-mission") { session = null; renderHome(); }
     else if (target.dataset.action === "export") exportProgress();
     else if (target.dataset.action === "reset") resetProgress();
