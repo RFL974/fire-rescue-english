@@ -4,6 +4,8 @@
   const learn = window.FRE_LEARNING;
   const progressModel = window.FRE_PROGRESS;
   const audio = window.FRE_AUDIO;
+  const field = window.FRE_FIELD;
+  const immersive = window.FRE_IMMERSIVE;
   const store = progressModel.createStore(() => localStorage);
   const view = document.getElementById("view");
   const toast = document.getElementById("toast");
@@ -18,12 +20,14 @@
   let routeName = "home";
   let replacement = null;
   let toastTimer;
+  let pronunciation;
   const data = () => store.data;
   const current = () => learn.bank.get(session.ids[session.index]);
   const safe = (value) => String(value ?? "").replace(/[&<>"']/g, (char) =>
     ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[char]);
   const button = (label, action, css = "secondary") => '<button class="' + css + '" type="button" data-action="' + action + '">' + label + "</button>";
   const time = (seconds) => seconds < 60 ? "moins d’une minute" : Math.floor(seconds / 60) + " min";
+  const countLabel = (count,one,many) => count + " " + (count === 1 ? one : many);
 
   function say(message) {
     clearTimeout(toastTimer);
@@ -37,6 +41,7 @@
     document.getElementById("storage-alert").textContent = store.notice;
   }
   function render(name, html, { focus = true } = {}) {
+    pronunciation?.close();
     routeName = name;
     view.innerHTML = html;
     document.querySelectorAll(".bottom-nav [data-route]").forEach((item) => {
@@ -70,6 +75,7 @@
   }
   function resume(saved) {
     session = saved;
+    if (current().conversation && data().prefs.transcripts && !session.result) session.aid = "explanation";
     lastActive = Date.now();
     data().resumeOnLaunch = saved.kind === "diagnostic" ? "diagnostic" : "mission";
     save();
@@ -91,29 +97,63 @@
     const checkpoint = p.diagnostic.checkpoint;
     const count = Object.keys(p.completed).length;
     render("home",
-      '<section class="hero"><p class="eyebrow">Entraînement linguistique · 5 à 15 min</p><h1>L’anglais, mission après mission.</h1>' +
-      '<p class="lead">Entraîne-toi dans des situations familières et suis tes progrès à ton rythme.</p><div class="hero-actions">' +
+      '<section class="hero dispatch-hero"><div class="dispatch-scene" aria-hidden="true"></div><div class="dispatch-copy"><p class="eyebrow">Mission du jour <span>5 à 15 min</span></p><h1>L’anglais, mission après mission.</h1>' +
+      '<div class="hero-actions">' +
       (p.active ? button("Reprendre ma mission","resume","primary") : button("Lancer ma mission du jour","daily","primary")) +
-      button("Commencer en 3 étapes","short") + '</div></section>' +
+      button("Commencer en 3 étapes","short","ghost") + '</div></div></section>' +
+      '<div class="dispatch-stats"><span><strong>' + count + '</strong> situations travaillées</span><span><strong>' + p.xp + '</strong> XP</span></div>' +
+      '<section class="training-section"><h2>Choisir un entraînement</h2>' + trainingTiles() + '</section>' +
       (!p.diagnostic.done ? '<section class="settings-card"><h2>Première prise de service</h2><p>Intègre l’équipe et découvre ton point de départ en 30 situations, à répartir sur plusieurs visites. Tu peux aussi commencer par une autre mission.</p>' +
         button(checkpoint ? "Reprendre la prise de service · " + (checkpoint.index + 1) + "/30" : "Commencer la prise de service","diagnostic") + "</section>" :
         '<section class="settings-card"><h2>Première prise de service</h2><p>Ton parcours s’appuie sur tes réponses et continue de s’adapter.</p>' + button("Consulter mon point de départ","diagnostic-summary") + "</section>") +
-      '<div class="stats-strip"><div class="stat"><strong>' + count + '</strong><span>situations pratiquées</span></div><div class="stat"><strong>' + p.xp +
-      '</strong><span>points XP</span></div><div class="stat"><strong>' + p.sessions.filter((entry) => entry.kind !== "diagnostic").length + '</strong><span>missions terminées</span></div></div>' +
       '<div class="button-row">' + button("Réviser mes points fragiles","review") + button("Défi facultatif","challenge","ghost") + '</div>' +
       '<p class="app-note">Entraînement linguistique indépendant. Les scènes sont fictives et ne constituent ni une formation SSLIA ni des annales du concours ADP.</p>',{ focus });
+  }
+  function trainingTiles() {
+    return '<div class="training-grid"><button class="training-tile" type="button" data-channel="atc"><strong>Radio</strong><small>ATC, PNT et équipes au sol</small></button>' +
+      '<button class="training-tile" type="button" data-channel="patient"><strong>Face au patient</strong><small>Prise de contact et restitution</small></button>' +
+      '<button class="training-tile visual-tile" type="button" data-action="visuals"><strong>Planches interactives</strong><small>Corps humain, matériel, aéronef et aérodrome</small></button></div>';
+  }
+  function showChannels(selected) {
+    const radio = selected !== "patient";
+    const channels = Object.entries(field.familyInfo).filter(([id]) => radio ? id !== "patient" : id === "patient");
+    render("missions",'<section class="area-intro area-' + (radio ? "comms" : "medical") + '"><h1>' +
+      (radio ? "Simulateur radio" : "Conversation pompier-patient") + '</h1><p>' + (radio ?
+        "Écoute, demande une précision et restitue le message. Les indicatifs et échanges sont fictifs." :
+        "Pose une question, écoute la réponse et restitue les informations dans les mots de la personne.") +
+      '</p></section><div class="mission-list">' + channels.map(([id,channel]) => '<section class="settings-card"><h2>' + safe(channel.label) + '</h2>' +
+        content.episodes.filter((episode) => episode.channel === id).map((episode) => '<button class="mission-row compact-row" type="button" data-episode="' +
+          episode.id + '"><strong>' + safe(episode.title) + '</strong><span class="mission-xp">10 étapes</span></button>').join("") + '</section>').join("") +
+      '</div><div class="button-row">' + button("Tous les univers","missions","ghost") + '</div>');
+  }
+  function showVisuals() {
+    render("missions",'<h1>Planches interactives</h1><p>Utilise la poignée, ou touche une étiquette puis un repère. Chaque mission compte dix situations.</p><div class="mission-list">' +
+      content.episodes.filter((item) => item.id.startsWith("VIS-")).map((item) => '<button class="mission-row compact-row" data-episode="' + item.id +
+        '" type="button"><strong>' + safe(item.title) + '</strong><span class="mission-xp">10 étapes</span></button>').join("") + "</div>" +
+      '<div class="button-row">' + button("Consulter l’atlas des silhouettes","atlas") + '</div>');
+  }
+  function atlasMarkup() {
+    return '<div class="aircraft-atlas">' + window.FRE_BOARDS.aircraftTypes.map((type) =>
+      '<figure>' + window.FRE_BOARDS.silhouette(type) + '<figcaption><strong>' + safe(type.name) + '</strong><small>' + safe(type.role) +
+      '</small><small>Long. ' + type.length.toLocaleString("fr-FR") + " m · Env. " + type.span.toLocaleString("fr-FR") + ' m</small></figcaption></figure>').join("") + '</div>';
+  }
+  function showAtlas() {
+    render("missions",'<h1>Atlas des silhouettes</h1><p>Vues du dessus schématiques, à comparer par famille et dimensions arrondies. Les portes et issues ne sont pas représentées.</p>' +
+      atlasMarkup() + '<div class="button-row">' + button("Retour aux planches","visuals") + '</div>');
   }
   function showMissions(worldId) {
     const world = worlds.get(worldId);
     const episodes = content.episodes.filter((item) => !world || item.universe === worldId);
     const exercises = world ? content.original.filter((item) => item.universe === worldId) : [];
-    render("missions", '<h1>' + (world ? safe(world.name) : "Missions") + '</h1><p>' + (world ? safe(world.description) : "Choisis un épisode ou une situation à la carte.") + '</p>' +
+    render("missions", '<section class="area-intro' + (world ? " area-" + world.id : "") + '"><h1>' + (world ? safe(world.name) : "Missions") + '</h1><p>' + (world ? safe(world.description) : "Choisis un univers ou lance une simulation.") + '</p></section>' +
+      (!world ? '<div class="training-section">' + trainingTiles() + '</div>' : "") +
       (world ? button("Tous les univers","missions","ghost") : '<div class="universe-grid">' + content.universes.map((item) =>
-        '<button class="universe-card" style="--accent:' + item.color + '" data-world="' + item.id + '" type="button"><span class="universe-icon" aria-hidden="true">' +
-        item.icon + '</span><span><strong>' + safe(item.name) + '</strong><small>' + safe(item.description) + '</small></span></button>').join("") + '</div>') +
+        '<button class="universe-card area-' + item.id + '" style="--accent:' + item.color + '" data-world="' + item.id + '" type="button">' +
+        '<span><strong>' + safe(item.name) + '</strong><small>' + safe(item.description) + '</small></span></button>').join("") + '</div>') +
       '<h2 class="spaced-heading">Épisodes scénarisés</h2><div class="mission-list">' + episodes.map((item) =>
         '<button class="mission-row compact-row" data-episode="' + item.id + '" type="button"><span><strong>' + safe(item.title) + '</strong><small>' +
-        safe(item.description) + '</small></span><span class="mission-xp">' + item.ids.length + ' étapes</span></button>').join("") + "</div>" +
+        safe(item.description) + '</small></span><span class="mission-xp">' + (data().active?.title === item.title ? "En cours" :
+          data().sessions.some((entry) => entry.title === item.title) ? "Déjà faite" : item.ids.length + ' étapes') + '</span></button>').join("") + "</div>" +
       (world ? '<h2 class="spaced-heading">Choisir une situation de départ</h2><p>Chaque choix ouvre une mission de dix étapes dans cet univers.</p><div class="mission-list">' + exercises.map((item) =>
         '<button class="mission-row compact-row" data-start="' + item.id + '" type="button"><span><strong>' + safe(item.title) + '</strong><small>' +
         safe(content.mechanics[item.type]) + '</small></span><span class="mission-xp">' + (data().seen.includes(item.id) ? "Déjà vue" : "À découvrir") + '</span></button>').join("") + "</div>" :
@@ -144,6 +184,12 @@
     session.pair = "";
     session.aid = null;
     session.panels = [];
+    session.exchange = 0;
+    session.branch = "";
+    session.openingOrder = learn.shuffle((item.conversation?.initialChoices || []).map((_,i) => i));
+    session.visualTarget = "";
+    session.labelArmed = false;
+    if (item.conversation && data().prefs.transcripts) { session.aid = "explanation"; session.panels.push("transcript"); }
     session.result = null;
     data().resumeOnLaunch = session.kind === "diagnostic" ? "diagnostic" : "mission";
     if (!data().seen.includes(item.id)) data().seen.push(item.id);
@@ -186,24 +232,29 @@
     render("mission", '<section class="mission-shell"><div class="mission-meta"><span>' + safe(session.title) +
       '</span><span aria-label="Étape ' + (session.index + 1) + ' sur ' + count + '">' + (session.index + 1) + "/" + count +
       '</span></div><progress class="step-meter" max="' + count + '" value="' + (session.index + 1) + '" aria-label="Avancement"></progress>' +
-      '<article class="exercise-card"><p class="eyebrow">' + safe(stage) + ' · ' + safe(content.mechanics[item.type]) + '</p><h1>' + safe(item.title) +
-      '</h1><div class="situation">' + safe(item.situation) + '</div><p class="question" id="question">' + safe(item.prompt) +
-      '</p><div id="interaction">' + interaction(item) + '</div><div id="aid-zone">' + helpMarkup(item) + '</div>' +
+      '<article class="exercise-card stage-card' + (item.visual ? " visual-stage" : item.conversation ? " dialogue-stage" : "") + '"><p class="eyebrow">' +
+      safe(item.visual || item.conversation ? content.mechanics[item.type] : stage + " · " + content.mechanics[item.type]) + '</p><h1>' + safe(item.title) +
+      '</h1>' + (item.conversation ? "" : '<div class="situation">' + immersive.mixed(item.situation) + '</div>') + (item.conversation ? "" :
+      '<p class="question" id="question">' + (item.prompt.startsWith("___") ? immersive.en(item.prompt) : immersive.mixed(item.prompt)) + '</p>') +
+      (item.atlas ? '<details class="own-voice"><summary>Consulter les silhouettes</summary>' + atlasMarkup() + '</details>' : "") +
+      '<div id="interaction">' + interaction(item) + '</div><div id="aid-zone">' + helpMarkup(item) + '</div>' +
       '<div id="feedback-zone" aria-live="polite">' + feedback(item) + '</div></article>' +
       '<div class="button-row">' + button("Mettre en pause","pause","ghost") + '</div></section>');
   }
   function interaction(item) {
+    if (item.conversation) return immersive.conversationMarkup(item,session,data().prefs);
+    if (item.visual) return immersive.boardMarkup(item,session);
     const disabled = session.result ? " disabled" : "";
     if (item.type === "build") {
       return '<div id="sentence-zone" class="sentence-zone" aria-label="Phrase construite">' + words(item) + '</div><div id="word-bank" class="word-bank">' +
         session.order.map((index) => '<button class="word-chip" type="button" data-word="' + index + '"' +
-          (session.result || session.words.includes(index) ? ' aria-disabled="true"' : "") + ">" + safe(item.choices[index]) + '</button>').join("") +
+          (session.result || session.words.includes(index) ? ' aria-disabled="true"' : "") + ">" + immersive.en(item.choices[index]) + '</button>').join("") +
         '</div><div class="button-row"><button class="primary" type="button" data-action="check-build"' + (session.words.length ? disabled : " disabled") +
         '>Valider la phrase</button>' + (!session.result ? button("Recommencer","clear-build","ghost") : "") + '</div>';
     }
     const audioOptions = content.audioTypes.includes(item.type) ? '<div class="audio-controls">' +
       button("Écouter","speak") + button("Écouter au ralenti","slow","ghost") + '</div>' : "";
-    if (content.written.includes(item.type)) {
+    if (content.written.includes(item.type) || item.open) {
       return audioOptions + '<form id="answer-form"><label for="draft">Ta réponse</label><textarea rows="2" maxlength="320" id="draft" autocomplete="off" autocapitalize="off" spellcheck="false"' +
         disabled + '>' + safe(session.draft) + '</textarea><button class="primary" type="submit"' + disabled + '>Valider ma réponse</button></form>';
     }
@@ -214,14 +265,15 @@
       const corrected = session.result && item.answer === value;
       const classes = corrected ? " correct" : wasChosen ? " incorrect" : session.pair === value ? " selected" : "";
       return '<button class="choice' + classes + '" type="button" data-' + (pairing ? "pair" : "answer") + '="' + safe(value) + '"' +
-        (pairing ? ' aria-pressed="' + (session.pair === value) + '"' : "") + disabled + '>' + safe(value) +
+        (pairing ? ' aria-pressed="' + (session.pair === value) + '"' : "") + disabled + '>' +
+        (immersive.isEnglish(value) ? immersive.en(value) : safe(value)) +
         (corrected ? ' <span class="answer-state">Référence</span>' : wasChosen ? ' <span class="answer-state">Ton choix</span>' : "") + '</button>';
     }).join("") + '</div>' + (pairing ? '<div class="button-row"><button class="primary" type="button" data-action="check-pair"' +
       (!session.pair ? " disabled" : disabled) + '>Valider l’association</button></div>' : "");
   }
   function words(item) {
     return session.words.map((index,i) => '<button class="word-chip" type="button" data-remove="' + i + '"' +
-      (session.result ? " disabled" : "") + ' aria-label="Retirer ' + safe(item.choices[index]) + '">' + safe(item.choices[index]) + "</button>").join("");
+      (session.result ? " disabled" : "") + ' aria-label="Retirer ' + safe(item.choices[index]) + '">' + immersive.en(item.choices[index]) + "</button>").join("");
   }
   function updateWords() {
     document.getElementById("sentence-zone").innerHTML = words(current());
@@ -246,11 +298,11 @@
       (alternate && guide ? guide[1] : item.explanation);
     return '<div class="help-actions">' +
       button("Un indice","hint","ghost") + button("Une explication","explanation","ghost") +
-      button("Je ne sais pas","unknown","ghost") + '</div>' +
+      button("Je ne sais pas","unknown","ghost") + button("Prononciation","pronounce","ghost") + '</div>' +
       (session.panels.includes("hint") ? '<p class="help-panel"><strong>Indice.</strong> ' + safe(hint(item)) + '</p>' : "") +
       (session.panels.includes("explanation") ? '<p class="help-panel"><strong>' + (alternate ? "Un autre angle." : "Point de repère.") + '</strong> ' +
-        safe(explanation) + '</p>' : "") +
-      (session.panels.includes("transcript") ? '<p class="help-panel"><strong>Entraînement avec transcription.</strong> La voix n’est pas disponible ici. Cette étape sera comptée avec aide si tu la réussis. <span lang="en">' + safe(item.audio) + '</span></p>' : "");
+        immersive.mixed(explanation) + '</p>' : "") +
+      (session.panels.includes("transcript") && !item.conversation ? '<p class="help-panel"><strong>Entraînement avec transcription.</strong> Cette étape sera comptée avec aide si tu la réussis. ' + immersive.en(item.audio) + '</p>' : "");
   }
   function showHelp(kind) {
     if (!session || session.result) return;
@@ -259,6 +311,7 @@
     tick();
     save();
     document.getElementById("aid-zone").innerHTML = helpMarkup(current());
+    if (kind === "transcript" && (current().conversation || current().visual)) refreshInteraction();
   }
   function feedback(item) {
     if (!session.result) return "";
@@ -266,15 +319,37 @@
     const success = ["autonomous","hinted","explained"].includes(outcome);
     const guide = content.guides[item.concept];
     const anotherAngle = guide && !success && data().concepts[item.concept].wrong + data().concepts[item.concept].unknown >= 2;
-    const reference = [item.answer, ...item.alternatives].map(safe).join(" · ");
-    const audioReview = content.audioTypes.includes(item.type) ? '<p><strong>Transcription</strong> <span lang="en">' + safe(item.audio) + '</span></p>' : "";
+    const reference = [item.answer, ...item.alternatives].map((value) =>
+      item.conversation || item.visual || item.open || item.type === "build" || immersive.isEnglish(value) ? immersive.en(value) : safe(value)).join(" · ");
+    const audioReview = content.audioTypes.includes(item.type) || item.visual?.sound ? '<p><strong>Transcription</strong> ' + immersive.en(item.audio) + '</p>' : "";
     return '<div class="feedback ' + (success ? "good" : "learn") + '"><strong>' + outcomeLabels[outcome] + '</strong>' +
       (outcome === "compare" ? '<p>Ta formulation ne figure pas parmi les références. Elle peut être valable. Compare le sens et la construction.</p>' : "") +
       (!success && value ? '<p>Ta réponse : ' + safe(value) + '</p>' : "") +
-      '<p>' + safe(item.explanation) + '</p><p><strong>Référence</strong> ' + reference + '</p>' + audioReview +
-      (anotherAngle ? '<p><strong>Un autre angle</strong> ' + safe(guide[1]) + '</p>' : "") + '</div>' +
+      '<p>' + immersive.mixed(item.explanation) + '</p><p><strong>Référence</strong> ' + reference + '</p>' + audioReview +
+      (anotherAngle ? '<p><strong>Un autre angle</strong> ' + immersive.mixed(guide[1]) + '</p>' : "") + '</div>' +
       '<div class="button-row">' + button(session.index + 1 === (session.kind === "diagnostic" ? content.slots.length : session.ids.length) ? "Terminer" : "Continuer","next","primary") +
       (session.kind === "short" && session.index === 2 ? button("Faire une pause ici","pause","ghost") : "") + '</div>';
+  }
+  function refreshInteraction() {
+    document.getElementById("interaction").innerHTML = interaction(current());
+  }
+  function selectZone(key, dragged = false) {
+    if (!session || session.result || !current().visual || !current().visual.keys.includes(key)) return;
+    if (!dragged && !session.labelArmed) { say("Sélectionne d’abord l’étiquette, ou utilise la poignée."); return; }
+    session.visualTarget = key;
+    session.labelArmed = true;
+    tick(); save(); refreshInteraction();
+    view.querySelector('[data-zone="' + key + '"]')?.focus({preventScroll:true});
+  }
+  function chooseBranch(value) {
+    if (!session || session.result || !current().conversation || session.exchange >= 2) return;
+    const dialog = current().conversation;
+    if (!dialog.initialChoices.includes(value)) return;
+    session.branch = value;
+    session.exchange = value === dialog.ask ? 2 : 1;
+    if (session.exchange === 1 && !session.aid) session.aid = "hint";
+    tick(); save(); refreshInteraction();
+    view.querySelector('#interaction [data-action="speak"]')?.focus({preventScroll:true});
   }
   function answer(value) {
     if (!session || session.result || (value !== null && !value.trim())) return;
@@ -286,7 +361,9 @@
     document.getElementById("aid-zone").innerHTML = "";
     const zone = document.getElementById("feedback-zone");
     zone.innerHTML = feedback(item);
-    zone.querySelector("button").focus();
+    const advanceButton = zone.querySelector("button");
+    advanceButton.focus({preventScroll:true});
+    advanceButton.scrollIntoView({block:"nearest"});
   }
   function advance() {
     if (!session?.result) return;
@@ -305,9 +382,10 @@
     save();
     session = null;
     if (completed.kind === "diagnostic") diagnosticSummary();
-    else render("mission", '<section class="exercise-card"><p class="eyebrow">Entraînement terminé</p><h1>' + safe(completed.title) +
-      '</h1><p>' + completed.answers.filter((entry) => entry.outcome === "autonomous").length +
-      ' réussites autonomes sur ' + completed.answers.length + ' situations. Les compétences à revoir alimentent les prochaines missions.</p><div class="button-row">' +
+    else render("mission", '<section class="exercise-card mission-complete"><p class="eyebrow">Entraînement terminé</p><h1>' + safe(completed.title) +
+      '</h1><div class="dispatch-stats"><span><strong>' + completed.answers.length + '</strong> situations travaillées</span><span><strong>' +
+      completed.answers.filter((entry) => entry.outcome === "autonomous").length +
+      '</strong> en autonomie</span></div><p>Les compétences à revoir alimentent les prochaines missions.</p><div class="button-row">' +
       button("Retour à l’accueil","home","primary") + button("Voir ma progression","progress") + '</div></section>');
   }
 
@@ -325,9 +403,13 @@
       const skill = p.concepts[item.id];
       return skill.status === "review" || (skill.nextReview && skill.nextReview <= learn.day());
     });
-    render("progress", '<h1>Ma progression</h1><div class="stats-strip"><div class="stat"><strong>' + recent.length +
-      '</strong><span>missions terminées</span></div><div class="stat"><strong>' + (p.seconds ? safe(time(p.seconds)) : "0 min") +
-      '</strong><span>temps actif estimé</span></div><div class="stat"><strong>' + mastered + '</strong><span>acquis confirmés</span></div></div>' +
+    render("progress", '<div class="progress-lead"><p class="eyebrow">Mon parcours</p><h1>Ma progression</h1><div class="stats-strip"><div class="stat"><strong>' + recent.length +
+      '</strong><span>' + (recent.length === 1 ? "mission terminée" : "missions terminées") + '</span></div><div class="stat"><strong>' +
+      (p.seconds > 0 && p.seconds < 60 ? "&lt; 1 min" : p.seconds ? safe(time(p.seconds)) : "0 min") +
+      '</strong><span>temps actif estimé</span></div><div class="stat"><strong>' + mastered + '</strong><span>acquis confirmés</span></div></div></div>' +
+      '<h2 class="spaced-heading">Entraînement professionnel</h2><div class="field-progress">' + areaProgress().map(({label,total,autonomous,assisted}) =>
+        '<article><h3>' + label + '</h3><span>' + countLabel(total,"réponse","réponses") + '</span><small>' +
+        countLabel(autonomous,"autonome","autonomes") + ' · ' + countLabel(assisted,"assistée","assistées") + '</small></article>').join("") + '</div>' +
       '<section class="settings-card"><h2>Mes objectifs</h2><p>' + thisWeek + ' jour(s) d’entraînement sur les 7 derniers jours · objectif personnel ' +
       p.prefs.weeklyGoal + '. ' + reviews.length + ' notion(s) à revoir.</p><p>Sur les réponses enregistrées dans cette version : ' + autonomous +
       ' autonomes, ' + assisted + ' assistées.</p><div class="button-row">' + button("Partager mon bilan","share","primary") +
@@ -358,12 +440,15 @@
       '<label for="voice">Voix</label><select id="voice"><option value="">Automatique</option>' +
       voices.map((option) => '<option value="' + safe(option.voiceURI) + '"' + (option.voiceURI === voice ? " selected" : "") + '>' +
       safe(option.name + " (" + option.lang + ")") + '</option>').join("") + '</select>' +
-      '<div class="button-row">' + button("Tester la voix","test-voice") + '</div></section><section class="settings-card"><h2>Sauvegarde locale</h2>' +
+      '<div class="button-row">' + button("Tester la voix","test-voice") + '</div></section><section class="settings-card"><h2>Simulations</h2>' +
+      '<label for="transcripts">Affichage du texte</label><select id="transcripts"><option value="hidden">Masqué au départ</option><option value="visible"' +
+      (data().prefs.transcripts ? " selected" : "") + '>Visible en mode accompagné</option></select><p>Une transcription consultée avant la réponse compte comme une aide.</p></section>' +
+      '<section class="settings-card"><h2>Sauvegarde locale</h2>' +
       '<p>Exporte tes acquis pour les conserver ou les restaurer sur un autre appareil. L’import demande une confirmation avant de remplacer la progression locale.</p>' +
       '<div class="button-row">' + button("Exporter la sauvegarde","export") + '</div><label class="spaced-heading" for="import-file">Importer une sauvegarde JSON</label>' +
       '<input id="import-file" type="file" accept="application/json,.json"></section><section class="settings-card"><h2>Installation et hors ligne</h2>' +
       '<p>Depuis Safari sur iPhone, ouvre Partager puis Sur l’écran d’accueil. Sur Android, utilise le menu de Chrome. Après mise en cache, les exercices écrits restent accessibles hors ligne.</p>' +
-      '<p class="app-note">Version <span id="app-version">2.0.0</span></p></section>');
+      '<p class="app-note">Version <span id="app-version">3.0.0</span></p></section>');
   }
   function lexicon() {
     render("missions", '<h1>Lexique</h1><p>' + content.lexicon.length + ' mots et expressions en contexte. Tu peux écouter leur prononciation.</p>' +
@@ -412,10 +497,29 @@
       "Missions terminées : " + p.sessions.filter((entry) => entry.kind !== "diagnostic").length + " · Situations pratiquées : " + Object.keys(p.completed).length,
       "Réponses autonomes : " + p.history.filter((entry) => entry.outcome === "autonomous").length,
       "Réponses assistées : " + p.history.filter((entry) => ["hinted","explained"].includes(entry.outcome)).length,
+      ...areaProgress().map((row) => row.label + " : " + row.total + " réponses, " + row.autonomous + " autonomes, " + row.assisted + " assistées"),
+      "Avec indice : " + p.history.filter((entry) => entry.outcome === "hinted").length + " · Avec explication : " + p.history.filter((entry) => entry.outcome === "explained").length,
       ...statuses, "Difficultés récurrentes : " + (difficulties.join(" ; ") || "aucune détectée"),
       "Prochaines révisions : " + (due.join(", ") || "aucune programmée"),
       "Dernières missions : " + p.sessions.slice(-5).map((entry) => entry.day + " " + entry.title + " (" + entry.autonomous + " autonomes)").join(" ; ")
     ].join("\n");
+  }
+  function areaProgress() {
+    const groups = [
+      ["ATC, PNT et équipes au sol",(q) => q.channel && q.channel !== "patient"],
+      ["Conversation pompier-patient",(q) => q.channel === "patient" || ["symptoms","patient"].includes(q.concept)],
+      ["Schémas et repérage",(q) => Boolean(q.visual)],
+      ["Compréhension orale",(q) => Boolean(q.conversation || q.visual?.sound || content.audioTypes.includes(q.type))],
+      ["Construction des phrases",(q) => q.type === "build" || q.type === "transform"]
+    ];
+    return groups.map(([label,filter]) => {
+      const entries = data().history.filter((entry) => {
+        const item = learn.bank.get(entry.id);
+        return item && filter(item);
+      });
+      return { label,total:entries.length,autonomous:entries.filter(({outcome}) => outcome === "autonomous").length,
+        assisted:entries.filter(({outcome}) => ["hinted","explained"].includes(outcome)).length };
+    });
   }
   async function share() {
     const text = reportText();
@@ -427,8 +531,8 @@
       '<textarea readonly id="report" rows="12">' + safe(text) + '</textarea><div class="button-row">' +
       button("Copier","copy","primary") + button("Télécharger","report-file") + button("Retour","progress","ghost") + '</div>');
   }
-  function play(text, slow = false, inExercise = false) {
-    audio.speak(text,{ slow,preference:data().prefs.voice,unavailable() {
+  function play(text, slow = false, inExercise = false, standard = false) {
+    audio.speak(standard ? immersive.radioAudio(text) : text,{ slow,preference:data().prefs.voice,unavailable() {
       if (inExercise && session) {
         if (session.result) say("Voix indisponible. La transcription est affichée dans la correction.");
         else showHelp("transcript");
@@ -454,14 +558,45 @@
       case "replace": if (replacement) { start(replacement.kind,replacement.title,replacement.ids,true); replacement = null; } break;
       case "pause": pause(); home(); break;
       case "hint": case "explanation": showHelp(name); break;
+      case "transcript": showHelp("transcript"); break;
+      case "guided-reply":
+        if (session && !session.result && current().conversation && session.exchange === 1) {
+          session.aid = "explanation";
+          chooseBranch(current().conversation.ask);
+        }
+        break;
+      case "pronounce":
+        if (!pronunciation.openLine(document.activeElement)) say("Écoute le message ou affiche sa transcription.");
+        break;
       case "unknown": answer(null); break;
       case "check-pair": if (session?.pair) answer(session.pair); break;
       case "check-build": if (session?.words.length) answer(session.words.map((index) => current().choices[index]).join(" ")); break;
       case "clear-build": if (session && !session.result) { session.words = []; updateWords(); } break;
       case "next": advance(); break;
-      case "speak": case "slow": if (session) play(current().audio,name === "slow",true); break;
+      case "speak": case "slow": if (session) {
+        const item = current();
+        play(item.conversation ? immersive.message(item,session.exchange) : item.audio,name === "slow",true,item.channel === "atc");
+      } break;
+      case "relay":
+        if (session && current().conversation?.relay && session.exchange >= 2) play(current().conversation.relay[1],false,true);
+        break;
+      case "arm-label":
+        if (session) { session.labelArmed = !session.labelArmed; tick(); save(); document.querySelector('[data-action="arm-label"]').setAttribute("aria-pressed",String(session.labelArmed)); }
+        break;
+      case "clear-label":
+        if (session) { session.labelArmed = false; session.visualTarget = ""; tick(); save(); refreshInteraction(); view.querySelector('[data-action="arm-label"]').focus(); }
+        break;
+      case "check-zone":
+        if (session?.visualTarget) {
+          const item = current();
+          const index = item.visual.keys.indexOf(session.visualTarget);
+          if (index >= 0) answer(item.choices[index]);
+        }
+        break;
       case "test-voice": play("Fire Rescue English. Welcome to your first shift."); break;
       case "lexicon": lexicon(); break;
+      case "visuals": showVisuals(); break;
+      case "atlas": showAtlas(); break;
       case "export": exportFile(); break;
       case "share": void share(); break;
       case "copy":
@@ -478,9 +613,11 @@
     if (item.route) { if (data().prefs.welcomed) route(item.route); }
     else if (item.action) action(item.action);
     else if (item.world) showMissions(item.world);
+    else if (item.channel) showChannels(item.channel);
     else if (item.episode) {
       const episode = content.episodes.find(({ id }) => id === item.episode);
-      start("episode",episode.title,episode.ids);
+      if (data().active?.title === episode.title) resume(data().active);
+      else start("episode",episode.title,episode.ids);
     } else if (item.start) {
       const first = learn.bank.get(item.start);
       const followup = learn.select(data(),9,{ universe:first.universe, exclude:[first.id],audio:audio.available });
@@ -488,7 +625,9 @@
     }
     else if (item.read) play(item.read);
     else if (session && !session.result) {
-      if (item.answer !== undefined) answer(item.answer);
+      if (item.zone !== undefined) selectZone(item.zone);
+      else if (item.reply !== undefined) chooseBranch(item.reply);
+      else if (item.answer !== undefined) answer(item.answer);
       else if (item.pair !== undefined) {
         session.pair = item.pair;
         tick();
@@ -523,6 +662,7 @@
     if (id === "import-file") { void importFile(files[0]); event.target.value = ""; }
     else if (id === "weekly-goal") { data().prefs.weeklyGoal = Number(value); save(); }
     else if (id === "voice") { data().prefs.voice = value; save(); }
+    else if (id === "transcripts") { data().prefs.transcripts = value === "visible"; save(); }
   });
   document.addEventListener("visibilitychange",() => {
     if (document.hidden && session) { tick(); save(); }
@@ -543,6 +683,18 @@
       select.append(option);
     }
   });
+  pronunciation = window.FRE_PRONUNCIATION.install(view,{
+    play:(text,slow,standard) => play(text,slow,false,standard),
+    translation:(word) => content.lexicon.find((entry) => entry.en.toLowerCase() === word.toLowerCase())?.fr,
+    blockedTranslation:() => Boolean(session && !session.result),
+    conventional:() => Boolean(session && current().channel === "atc"),
+    onAssist:() => {
+      if (session && !session.result && (current().conversation || current().visual?.sound || content.audioTypes.includes(current().type))) {
+        session.aid ||= "hint"; save();
+      }
+    }
+  });
+  immersive.drag(view,(key) => selectZone(key,true));
   if (!data().prefs.welcomed) trust(true);
   else if (data().resumeOnLaunch === "diagnostic") resume(data().diagnostic.checkpoint);
   else if (data().resumeOnLaunch === "mission") resume(data().active);

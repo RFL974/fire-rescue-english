@@ -18,7 +18,7 @@
       concepts:Object.fromEntries(content.concepts.map(({ id }) => [id, learn.newSkill()])),
       trainingDays:[], history:[], seen:[], presented:[], sessions:[], seconds:0, distinctions:{},
       diagnostic:{ done:false, legacyDone:false, completedAt:null, checkpoint:null, result:[] },
-      active:null, resumeOnLaunch:null, prefs:{ welcomed:false, voice:"", weeklyGoal:3 }
+      active:null, resumeOnLaunch:null, prefs:{ welcomed:false, voice:"", weeklyGoal:3, transcripts:false }
     };
   }
   function sanitizeAnswer(entry) {
@@ -41,10 +41,18 @@
     const order = list(value.order);
     const validOrder = order.length === item.choices.length && new Set(order).size === order.length &&
       order.every((index) => Number.isInteger(index) && index >= 0 && index < item.choices.length);
+    const opening = item.conversation?.initialChoices || [];
+    const openingOrder = list(value.openingOrder);
     return { kind:value.kind, title:text(value.title,100), ids:[...ids], index:value.index, answers,
       order:validOrder ? [...order] : item.choices.map((_, i) => i),
       words:[...new Set(list(value.words).filter((index) => Number.isInteger(index) && index >= 0 && index < item.choices.length))],
       draft:text(value.draft,320), pair:item.choices.includes(value.pair) ? value.pair : "",
+      exchange:item.conversation && [1,2].includes(value.exchange) ? value.exchange : 0,
+      openingOrder:openingOrder.length === opening.length && new Set(openingOrder).size === opening.length &&
+        openingOrder.every((index) => Number.isInteger(index) && index >= 0 && index < opening.length) ? [...openingOrder] : opening.map((_,i) => i),
+      branch:opening.includes(value.branch) ? value.branch : "",
+      visualTarget:item.visual?.keys.includes(value.visualTarget) ? value.visualTarget : "",
+      labelArmed:value.labelArmed === true,
       aid:["hint","explanation"].includes(value.aid) ? value.aid : null,
       panels:[...new Set(list(value.panels).filter((panel) => ["hint","explanation","transcript"].includes(panel)))],
       result:answered ? { outcome:value.result.outcome, value:text(value.result.value,320) } : null,
@@ -105,7 +113,8 @@
     if (input.resumeOnLaunch === "mission" && next.active) next.resumeOnLaunch = "mission";
     if (input.resumeOnLaunch === "diagnostic" && next.diagnostic.checkpoint) next.resumeOnLaunch = "diagnostic";
     next.prefs = { welcomed:input.prefs?.welcomed === true || (input.version !== schema && Boolean(input.createdAt || input.xp || oldDiagnostic?.done)),
-      voice:text(input.prefs?.voice,150), weeklyGoal:[1,3,5].includes(input.prefs?.weeklyGoal) ? input.prefs.weeklyGoal : 3 };
+      voice:text(input.prefs?.voice,150), weeklyGoal:[1,3,5].includes(input.prefs?.weeklyGoal) ? input.prefs.weeklyGoal : 3,
+      transcripts:input.prefs?.transcripts === true };
     return next;
   }
   function parseBackup(raw) {

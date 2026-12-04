@@ -1,15 +1,20 @@
 const CACHE_PREFIX = "fire-rescue-english-";
-const VERSION = "2.0.0";
+const VERSION = "3.0.0";
 const CACHE = CACHE_PREFIX + VERSION;
 const ASSETS = [
   "./",
   "./index.html",
-  ...["styles.css", "missions.js", "pedagogy.js", "variations.js", "learning.js", "progress.js", "audio.js", "app.js"]
+  ...["styles.css", "field.css", "missions.js", "pedagogy.js", "variations.js", "field-content.js", "boards.js", "expanded-bank.js", "glossary.js", "learning.js", "progress.js", "audio.js", "immersive.js", "pronunciation.js", "app.js"]
     .map((file) => "./" + file + "?v=" + VERSION),
   "./manifest.webmanifest",
   "./assets/icon.svg",
   "./assets/icon-192.png",
-  "./assets/icon-512.png"
+  "./assets/icon-512.png",
+  "./assets/field-intervention.jpg",
+  "./assets/field-station.jpg",
+  "./assets/field-airport.jpg",
+  "./assets/field-medical.jpg",
+  "./assets/field-comms.jpg"
 ];
 
 self.addEventListener("install", (event) => {

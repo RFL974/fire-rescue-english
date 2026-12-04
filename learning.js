@@ -28,17 +28,17 @@
     .replace(/[.,!?;«»“”"()]/g, "").replace(/\s+/g, " ").trim();
   function evaluate(item, value, aid) {
     if (value === null) return "unknown";
-    if ([item.answer, ...item.alternatives].some((reference) => normalize(reference) === normalize(value))) {
+    if ([item.answer, ...(item.alternatives || [])].some((reference) => normalize(reference) === normalize(value))) {
       return aid === "explanation" ? "explained" : aid === "hint" ? "hinted" : "autonomous";
     }
-    return content.written.includes(item.type) ? "compare" : "incorrect";
+    return content.written.includes(item.type) || item.open || item.conversation?.written ? "compare" : "incorrect";
   }
   function difficultySignal(item, value, outcome) {
     if (!["incorrect","compare","unknown"].includes(outcome)) return null;
     if (outcome === "unknown") return null;
     const attempt = normalize(value);
     const answer = normalize(item.answer);
-    if (content.audioTypes.includes(item.type)) return "listening";
+    if (content.audioTypes.includes(item.type) || item.conversation || item.visual?.sound) return "listening";
     if (item.type === "build" && attempt.split(" ").sort().join(" ") === answer.split(" ").sort().join(" ")) return "order";
     if (/^(am|is|are|do|does|did|have|has|will)\b/.test(attempt) &&
         /^(am|is|are|do|does|did|have|has|will)\b/.test(answer) &&
@@ -100,7 +100,7 @@
     const durable = new Set(evidence.map((entry) => entry.family)).size >= 3 &&
       new Set(evidence.map((entry) => entry.universe)).size >= 2 &&
       new Set(evidence.map((entry) => entry.type)).size >= 2 &&
-      evidence.some((entry) => content.productive.includes(entry.type)) &&
+      evidence.some((entry) => content.productive.includes(entry.type) || bank.get(entry.id)?.open) &&
       calendarDistance(skill.firstAutonomous, today) >= 3 && skill.streak >= 2 &&
       evidence.some((entry) => calendarDistance(skill.firstAutonomous, entry.day) >= 3);
     if (fragile) skill.status = "review";
@@ -143,7 +143,7 @@
     const plan = beginner ? ["new","review","consolidate","new","review","consolidate","surprise","new","consolidate","review"]
       : ["new","review","new","consolidate","review","new","surprise","consolidate","review","new"];
     const available = all.filter((item) => (!universe || item.universe === universe) && !exclude.includes(item.id))
-      .filter((item) => !item.variant || !beginner || item.difficulty < 3)
+      .filter((item) => !beginner || item.difficulty < 3 || (!item.variant && !item.conversation))
       .filter((item) => audio || !content.audioTypes.includes(item.type));
     const candidates = reviewOnly && !available.some(fragile) ? [] : available;
     const result = [];
@@ -152,8 +152,10 @@
       const previous = result.at(-1);
       const remaining = candidates.filter((item) => !result.includes(item));
       const ideal = remaining.filter((item) => !recent.has(item.id) && !result.some((chosen) => chosen.family === item.family));
+      const varietyLimit = result.filter((item) => item.variant).length >= (beginner ? 2 : 4);
+      const limited = varietyLimit ? ideal.filter((item) => !item.variant) : ideal;
       const alternate = remaining.filter((item) => !result.some((chosen) => chosen.family === item.family));
-      const pool = ideal.length ? ideal : alternate.length ? alternate : remaining;
+      const pool = limited.length ? limited : ideal.length ? ideal : alternate.length ? alternate : remaining;
       const ranked = pool.map((item) => ({
         item, score: Number(pools[desired](item)) * 14 + Number(!seen.has(item.id)) * 7 +
           Number(previous?.universe !== item.universe) * 5 + Number(previous?.type !== item.type) * 4 +

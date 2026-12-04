@@ -22,12 +22,6 @@ function chunk(type, data) {
   return Buffer.concat([length, name, data, crc]);
 }
 
-function insideRoundedRect(x, y, size, radius) {
-  const cx = x < radius ? radius : x > size - radius ? size - radius : x;
-  const cy = y < radius ? radius : y > size - radius ? size - radius : y;
-  return (x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2;
-}
-
 function makeIcon(size, path) {
   const raw = Buffer.alloc((size * 4 + 1) * size);
   const set = (x, y, color) => {
@@ -37,19 +31,15 @@ function makeIcon(size, path) {
   for (let y = 0; y < size; y += 1) {
     raw[y * (size * 4 + 1)] = 0;
     for (let x = 0; x < size; x += 1) {
-      let color = insideRoundedRect(x, y, size - 1, size * 0.21) ? [7, 26, 43] : [0, 0, 0];
+      let color = [13, 23, 38];
       const nx = x / size;
       const ny = y / size;
-      const shieldTop = 0.14 + Math.abs(nx - 0.5) * 0.36;
-      const shieldBottom = 0.87 - Math.abs(nx - 0.5) * 0.72;
-      if (nx > 0.22 && nx < 0.78 && ny > shieldTop && ny < shieldBottom) color = [255, 107, 34];
-      const innerTop = 0.21 + Math.abs(nx - 0.5) * 0.27;
-      const innerBottom = 0.78 - Math.abs(nx - 0.5) * 0.53;
-      if (nx > 0.3 && nx < 0.7 && ny > innerTop && ny < innerBottom) color = [12, 41, 64];
-      if (nx > 0.39 && nx < 0.47 && ny > 0.31 && ny < 0.69) color = [245, 248, 250];
-      if (nx > 0.39 && nx < 0.62 && ny > 0.31 && ny < 0.39) color = [245, 248, 250];
-      if (nx > 0.39 && nx < 0.58 && ny > 0.47 && ny < 0.55) color = [245, 248, 250];
-      if (nx > 0.55 && nx < 0.66 && ny > 0.62 && ny < 0.7) color = [98, 212, 232];
+      const side = Math.abs(nx - 0.5);
+      if (side < 0.24 && ny > 0.21 + side * 0.40 && ny < 0.82 - side * (0.45 + side * 2.8)) color = [255,138,52];
+      if (side < 0.19 && ny > 0.264 + side * 0.40 && ny < 0.77 - side * (0.44 + side * 3.2)) color = [29,48,71];
+      if (ny > 0.367 && ny < 0.662 && side < 0.05 + (ny - 0.367) * 0.14) color = [241,245,249];
+      if (side < 0.013 && ((ny > 0.397 && ny < 0.466) || (ny > 0.491 && ny < 0.56) || (ny > 0.586 && ny < 0.633))) color = [29,48,71];
+      if (side > 0.075 && side < 0.114 && ny > 0.482 && ny < 0.513) color = [53,185,160];
       set(x, y, color);
     }
   }

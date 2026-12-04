@@ -14,6 +14,7 @@
 - Conserver une application statique en HTML, CSS et JavaScript natif.
 - Ne pas ajouter de framework, backend, compte utilisateur, base distante, traceur ou service payant.
 - Préserver les identifiants historiques de `missions.js`. Les ajouts éditoriaux vont dans `pedagogy.js` et les familles de variations contrôlées dans `variations.js`.
+- Pour le chantier 3, garder séparés `field-content.js` (dialogues), `expanded-bank.js` (fiches et variations), `boards.js` (planches et atlas), `glossary.js` (lexique), `immersive.js` (interactions) et `pronunciation.js` (appui long). Ajouter les nouveaux actifs au manifeste de cache et incrémenter conjointement les versions.
 - Garder séparés la sélection et la validation (`learning.js`), la sauvegarde (`progress.js`), l’audio (`audio.js`) et l’interface (`app.js`).
 - Préserver la compatibilité avec GitHub Pages et les navigateurs mobiles récents.
 - Ne jamais toucher à un dépôt, une configuration ou une infrastructure de Mon Tournoi.
@@ -27,6 +28,7 @@
 - Une notion n'est acquise qu'après plusieurs réussites et doit pouvoir revenir en répétition espacée.
 - Distinguer réponses autonomes, avec indice, avec explication, incorrectes, inconnues et formulations libres à comparer. Exiger des preuves variées et différées pour une maîtrise confirmée. Garder les XP séparés de la maîtrise.
 - Écrire la réponse et son checkpoint ensemble. Vérifier la reprise au même endroit, avec saisie, aides, état de correction et aucun double comptage. Le partage d’un bilan est volontaire et local.
+- Le checkpoint conserve la relance de dialogue et l’association visuelle. Garder la compatibilité des exports v2 et v3. Les branches, les préférences et la différenciation autonome/assistée doivent rester reproductibles après réouverture.
 
 ## Pédagogie
 
@@ -39,6 +41,10 @@
 - Préférer une nouvelle famille et un contexte différent avant de faire revoir exactement la même question. Conserver des positions de réponses mélangées et stables pendant la reprise.
 - Pour la saisie libre, reconnaître les alternatives prévues et proposer une comparaison neutre en cas d’incertitude. Pour l’audio, signaler si la transcription sert de solution de repli.
 - Présenter l'application comme un entraînement linguistique indépendant, jamais comme une formation opérationnelle ou officielle ADP.
+- Pour la radio, séparer ATC, PNT et équipes au sol. Un accusé de réception n’est pas une autorisation. La phraséologie française et européenne prime ; les références étrangères servent à comparer. Pour les patients, travailler le récit et la restitution, sans diagnostic, acte médical ni promesse de résultat. Conserver les faits du scénario à chaque branche.
+- Réserver les schémas d’aéronef au repérage général. Employer des dessins originaux, des sources constructeur et des plans fictifs. Distinguer latéralité de la personne ou de l’aéronef et point de vue du lecteur.
+- Conserver deux chemins vers chaque cible : sélectionner puis toucher ou utiliser la poignée de glisser-déposer. Garder des zones d’au moins 44 px, le défilement et l’alternative clavier. Annuler l’appui long au mouvement et bloquer la validation involontaire après la lecture. Ne dévoiler par traduction aucune réponse en cours.
+- Mesurer séparément originaux, variations, lexique et dialogues. Documenter les sources et la méthode réelle de contrôle dans `SOURCES.md`.
 
 ## Validation avant publication
 
@@ -46,4 +52,5 @@
 - Vérifier l'accueil, une mission de chaque type, le score, la persistance après rechargement, l'export/import et l'absence d'erreur JavaScript bloquante.
 - Contrôler au minimum une largeur smartphone et une largeur bureau.
 - Pour une livraison majeure, exécuter `scripts/browser-qa.mjs` en Chromium et WebKit de 320 px à la largeur bureau. Vérifier le hors-ligne, le stockage et les transitions de version. Les téléphones physiques restent nécessaires pour le clavier natif, l’installation et la voix.
+- Exécuter aussi `scripts/field-qa.mjs` sur les dialogues, l’appui long et les deux gestes visuels. Ne pas traiter une simulation de pointeur ou de voix comme un test sur téléphone réel.
 - Vérifier l'URL GitHub Pages après chaque publication significative.

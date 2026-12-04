@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#071a2b">
+    <meta name="theme-color" content="#0D1726">
     <meta name="description" content="Missions courtes pour progresser en anglais dans l'univers du secours aéroportuaire.">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -11,14 +11,21 @@
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="assets/icon-192.png">
-    <link rel="stylesheet" href="styles.css?v=2.0.0">
-    <script defer src="missions.js?v=2.0.0"></script>
-    <script defer src="pedagogy.js?v=2.0.0"></script>
-    <script defer src="variations.js?v=2.0.0"></script>
-    <script defer src="learning.js?v=2.0.0"></script>
-    <script defer src="progress.js?v=2.0.0"></script>
-    <script defer src="audio.js?v=2.0.0"></script>
-    <script defer src="app.js?v=2.0.0"></script>
+    <link rel="stylesheet" href="styles.css?v=3.0.0">
+    <link rel="stylesheet" href="field.css?v=3.0.0">
+    <script defer src="missions.js?v=3.0.0"></script>
+    <script defer src="pedagogy.js?v=3.0.0"></script>
+    <script defer src="variations.js?v=3.0.0"></script>
+    <script defer src="field-content.js?v=3.0.0"></script>
+    <script defer src="boards.js?v=3.0.0"></script>
+    <script defer src="expanded-bank.js?v=3.0.0"></script>
+    <script defer src="glossary.js?v=3.0.0"></script>
+    <script defer src="learning.js?v=3.0.0"></script>
+    <script defer src="progress.js?v=3.0.0"></script>
+    <script defer src="audio.js?v=3.0.0"></script>
+    <script defer src="immersive.js?v=3.0.0"></script>
+    <script defer src="pronunciation.js?v=3.0.0"></script>
+    <script defer src="app.js?v=3.0.0"></script>
     <title>Fire Rescue English</title>
   </head>
   <body>
@@ -52,6 +59,11 @@
     </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <aside id="pronunciation" class="pronunciation" aria-label="Prononciation" hidden>
+      <div class="pronunciation-head"><div><small>Prononciation</small><strong lang="en" data-sound-word></strong></div><button type="button" class="ghost" data-close-sound>Fermer</button></div>
+      <p data-sound-definition hidden></p><p data-sound-standard hidden></p>
+      <div class="button-row"><button type="button" class="primary" data-sound="normal">Réécouter</button><button type="button" class="ghost" data-sound="slow">Au ralenti</button><button type="button" class="ghost" data-sound="phrase">Écouter la phrase</button></div>
+    </aside>
     <noscript>
       <div class="fatal-message">
         <h1>JavaScript est désactivé</h1>
