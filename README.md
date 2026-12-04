@@ -1,4 +1,4 @@
-# Fire Rescue English · 3.0.1
+# Fire Rescue English · 3.0.2
 
 [Application publique](https://rfl974.github.io/fire-rescue-english/)
 
@@ -13,6 +13,7 @@ Entraînement linguistique mobile dans des scènes fictives du secours aéroport
 Première prise de service propose 30 situations adaptatives, réparties en six séquences facultatives et reprenables. Les épisodes, missions quotidiennes, révisions et défis comportent dix situations. Le format « Commencer en 3 étapes » suggère une pause à la troisième étape d’une mission de dix.
 
 La mission choisie s’ouvre directement. Les autres missions commencées figurent dans « Missions en pause » à l’accueil, avec leur étape, leur saisie et leur correction conservées.
+Le format de sauvegarde 4 conserve ces missions. L’application accepte les sauvegardes précédentes. Une version plus ancienne affichée depuis le cache laisse la sauvegarde intacte.
 
 La version 3.0 contient **553 situations originales, 1 134 variations, 495 entrées de lexique, 36 compétences, 14 mécaniques et 21 épisodes**. Les 70 dialogues sont comptés une seule fois chacun, même lorsqu’ils comportent plusieurs répliques. Les 30 séquences radio se répartissent en 13 ATC, 11 PNT et 6 sol. Les 40 autres scénarisent des conversations pompier-patient. Le corpus comprend 2 planches anatomiques, 2 planches d’aéronef, 1 plan d’aérodrome fictif et 2 planches de matériel, ainsi qu’un atlas comparatif original de 7 variantes d’aéronefs. Une saisie libre hors référentiel invite à comparer le sens et la construction.
 

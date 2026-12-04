@@ -3,7 +3,8 @@
   const content = window.FRE_CONTENT;
   const learn = window.FRE_LEARNING;
   const key = "fire-rescue-english.progress";
-  const schema = 3;
+  // Cached applications that predate multiple checkpoints must leave this save intact.
+  const schema = 4;
   const outcomes = ["autonomous","hinted","explained","incorrect","unknown","compare"];
   const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
   const isDate = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value));
@@ -77,6 +78,7 @@
   function migrate(input) {
     const next = fresh();
     if (!isRecord(input)) return next;
+    const legacy = ![3,schema].includes(input.version);
     next.createdAt = stamp(input.createdAt) || next.createdAt;
     next.updatedAt = stamp(input.updatedAt);
     next.xp = number(input.xp);
@@ -98,7 +100,7 @@
       skill.contexts = [...new Set(list(old.contexts).filter((universe) => validUniverses.has(universe)))];
       for (const name of ["nextReview","lastSeen","firstAutonomous"]) skill[name] = isDate(old[name]) ? old[name] : null;
       skill.stage = Math.min(learn.intervals.length - 1,number(old.stage));
-      skill.legacy = old.legacy === true || (input.version !== schema && skill.status === "mastered");
+      skill.legacy = old.legacy === true || (legacy && skill.status === "mastered");
       for (const signal of Object.keys(learn.signals)) {
         if (number(old.signals?.[signal])) skill.signals[signal] = number(old.signals[signal]);
       }
@@ -119,9 +121,9 @@
     }
     const oldDiagnostic = input.diagnostic;
     next.diagnostic = {
-      done:input.version === schema && oldDiagnostic?.done === true,
+      done:!legacy && oldDiagnostic?.done === true,
       completedAt:stamp(oldDiagnostic?.completedAt),
-      legacyDone:oldDiagnostic?.legacyDone === true || (input.version !== schema && oldDiagnostic?.done === true),
+      legacyDone:oldDiagnostic?.legacyDone === true || (legacy && oldDiagnostic?.done === true),
       checkpoint:checkpoint(oldDiagnostic?.checkpoint, true),
       result:list(oldDiagnostic?.result).slice(0,30).map(sanitizeAnswer).filter(Boolean)
     };
@@ -137,7 +139,7 @@
     }
     if (input.resumeOnLaunch === "mission" && next.active) next.resumeOnLaunch = "mission";
     if (input.resumeOnLaunch === "diagnostic" && next.diagnostic.checkpoint) next.resumeOnLaunch = "diagnostic";
-    next.prefs = { welcomed:input.prefs?.welcomed === true || (input.version !== schema && Boolean(input.createdAt || input.xp || oldDiagnostic?.done)),
+    next.prefs = { welcomed:input.prefs?.welcomed === true || (legacy && Boolean(input.createdAt || input.xp || oldDiagnostic?.done)),
       voice:text(input.prefs?.voice,150), weeklyGoal:[1,3,5].includes(input.prefs?.weeklyGoal) ? input.prefs.weeklyGoal : 3,
       transcripts:input.prefs?.transcripts === true };
     return next;
@@ -149,7 +151,7 @@
     const value = payload.progress ?? payload;
     if (!isRecord(value) || !Number.isSafeInteger(value.xp) || value.xp < 0 ||
       !isRecord(value.completed) || !isRecord(value.concepts) ||
-      (value.version !== undefined && ![1,2,3].includes(value.version))) throw new Error("invalid backup");
+      (value.version !== undefined && ![1,2,3,schema].includes(value.version))) throw new Error("invalid backup");
     if (value.active && !checkpoint(value.active)) throw new Error("invalid checkpoint");
     if (value.diagnostic?.checkpoint && !checkpoint(value.diagnostic.checkpoint, true)) throw new Error("invalid checkpoint");
     return migrate(value);

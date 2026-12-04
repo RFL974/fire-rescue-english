@@ -74,15 +74,23 @@ test("les planches ont des repères valides et des côtés référencés selon l
   assert.ok(b.boards.back.zones.find(([id]) => id === "r-elbow")[3] > 160);
 });
 
-test("migration v3 additive, reprise des branches et repères, XP sans doublon", () => {
+test("migration v3 vers v4, reprise des branches et repères, XP sans doublon", () => {
   const data = p.fresh();
+  data.version = 3;
   data.xp = 220;
   data.prefs.welcomed = true;
+  data.diagnostic.done = true;
+  data.concepts.be.status = "mastered";
   data.distinctions.durable = "2026-12-03";
   data.resumeOnLaunch = "mission";
   const ids = [...c.episodes.find(({id}) => id === "ATC-atelier").ids];
   data.active = { kind:"episode",title:"Atelier",ids,index:0,answers:[],exchange:2,openingOrder:[2,0,1],branch:"Say again your call sign.",draft:"Tower",order:[2,1,0] };
   const restored = p.parseBackup(JSON.stringify(data));
+  assert.equal(restored.version,4);
+  assert.equal(restored.diagnostic.done,true);
+  assert.equal(restored.diagnostic.legacyDone,false);
+  assert.equal(restored.concepts.be.status,"mastered");
+  assert.equal(restored.concepts.be.legacy,false);
   assert.equal(restored.xp,220);
   assert.equal(restored.active.exchange,2);
   assert.equal(restored.active.draft,"Tower");
@@ -103,6 +111,7 @@ test("migration v3 additive, reprise des branches et repères, XP sans doublon",
 
 test("changer de mission préserve tous les checkpoints, y compris ceux créés en 3.0.0", () => {
   const data = p.fresh();
+  data.version = 3;
   delete data.parked;
   const handover = c.episodes.find(({id}) => id === "handover");
   const radio = c.episodes.find(({id}) => id === "ATC-atelier");
@@ -121,6 +130,7 @@ test("changer de mission préserve tous les checkpoints, y compris ceux créés 
   assert.equal(restored.parked.length,1);
   const backup = p.parseBackup(JSON.stringify({ application:"Fire Rescue English",progress:restored }));
   assert.equal(backup.parked[0].draft,"Tower");
+  assert.equal(p.parseBackup(JSON.stringify({ ...restored,version:3 })).parked[0].draft,"Tower");
   assert.equal(backup.active.aid,"hint");
   assert.equal(backup.active.result.outcome,"hinted");
   p.record(backup,backup.active,l.bank.get(handover.ids[0]).answer);
