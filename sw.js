@@ -1,10 +1,10 @@
 const CACHE_PREFIX = "fire-rescue-english-";
-const VERSION = "5.0.0";
+const VERSION = "5.1.0";
 const CACHE = CACHE_PREFIX + VERSION;
 const ASSETS = [
   "./",
   "./index.html",
-  ...["styles.css", "field.css", "missions.js", "pedagogy.js", "variations.js", "field-content.js", "boards.js", "expanded-bank.js", "glossary.js", "listening-content.js", "body-content.js", "language.js", "review-content.js", "learning.js", "progress.js", "audio.js", "immersive.js", "field-practice.js", "pronunciation.js", "app.js"]
+  ...["styles.css", "field.css", "missions.js", "pedagogy.js", "variations.js", "field-content.js", "boards.js", "expanded-bank.js", "glossary.js", "listening-content.js", "body-content.js", "language.js", "review-content.js", "learning.js", "progress.js", "audio.js", "diagram-art.js", "diagrams.js", "immersive.js", "field-practice.js", "pronunciation.js", "app.js"]
     .map((file) => "./" + file + "?v=" + VERSION),
   "./manifest.webmanifest",
   "./assets/icon.svg",

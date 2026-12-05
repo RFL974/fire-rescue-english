@@ -1,34 +1,27 @@
 (function () {
   "use strict";
   const c = window.FRE_CONTENT;
-  const body = '<ellipse cx="160" cy="33" rx="19" ry="25"/><path d="M149 52v14c-22 2-38 7-44 22l-21 62-10 48c-1 7 11 10 14 2l16-43 19-44 4 55-2 44 12 96h18l6-91 6 91h18l12-96-2-44 4-55 19 44 16 43c3 8 15 5 14-2l-10-48-21-62c-6-15-22-20-44-22V52z"/><path class="detail" d="M126 119h68m-67 51q33 18 67 0m-59 80h18m14 0h18"/>';
-  const plane = '<path d="M160 12q-19 19-19 67l-5 52-104 50v18l110-20 4 68-43 29v15l57-15 57 15v-15l-43-29 4-68 110 20v-18l-104-50-5-52q0-48-19-67z"/><path class="detail" d="M146 60q14-12 28 0v10q-12-8-28 0zM160 14v260M50 195l78-15m65 0l77 15"/><rect x="91" y="146" width="23" height="48" rx="10"/><rect x="206" y="146" width="23" height="48" rx="10"/><path class="detail" d="M101 146v48m118-48v48"/>';
-  const side = '<path d="M19 157q3-25 34-30h199l26-53h18l-10 58 21 9v12l-22 9H55q-26-1-36-5z"/><path class="detail" d="M39 132l16-4 14 10H45zM94 133h13v23H94zM224 133h13v23h-13zM138 137h17m10 0h16m10 0h16M78 163v38m104-39v39"/><path d="M147 152l57 42h-25l-73-39z"/><circle cx="78" cy="205" r="8"/><circle cx="182" cy="205" r="10"/>';
-  const map = '<path class="runway" d="M113 17h75v289h-75z"/><path class="stripe" d="M151 28v266M122 37h58"/><path class="taxi" d="M188 91h67v155h-67"/><path class="detail" d="M190 92h59v155h-59"/><path class="apron" d="M210 130h100v76H210z"/><path class="detail" d="M259 146h43m-43 20h43m-43 20h43"/><path d="M272 93h39v35h-39zM22 51h42v43H22zM20 224h57v57H20z"/><circle cx="45" cy="148" r="13"/><path class="detail" d="M211 83v18m6-18v18M66 227v46m-25 13h35"/>';
-  const kit = '<path d="M25 42h97v76H25zM49 42V25h48v17"/><path class="detail" d="M36 58h75m-58 42h44"/><path d="M203 37h88v66h-88zM234 37v-9h27v9"/><path class="detail" d="M224 70h10l10-17 10 29 10-12h11"/><path d="M35 202h121v28H35zM45 230l-10 31m106-31 13 31"/><circle cx="37" cy="263" r="8"/><circle cx="153" cy="263" r="8"/><rect x="225" y="186" width="25" height="80" rx="12"/><path class="detail" d="M233 185v-19h11v19"/>';
-  const station = '<path d="M29 32h102v118H29zM48 51h63v83H48z"/><path class="detail" d="M76 58v62m16-38h11"/><path d="M209 29h52v83h-52zM222 29v-14m5 43h19m-19 18h19"/><circle cx="88" cy="233" r="40"/><path class="detail" d="M88 208a25 25 0 1 0 25 25"/><path d="M190 235h112v17H190zM201 235v-41h87v41M198 204h95"/>';
-
   const boards = {
-    front:{ title:"Corps humain · face", note:"Le patient te fait face. Sa droite est à gauche de l’image.", image:body + '<path class="detail" d="M151 31h3m12 0h3m-14 15h10"/><path d="M125 305h30v18h-37m51-18h25l10 18h-35"/>',
+    front:{ title:"Corps humain · face", note:"Le patient te fait face. Sa droite est à gauche de l’image.", image:"",
       zones:[["head","Head","Tête",160,27],["neck","Neck","Cou",160,63],["r-shoulder","Right shoulder","Épaule droite",123,85],["l-shoulder","Left shoulder","Épaule gauche",197,85],
         ["chest","Chest","Poitrine",160,111],["abdomen","Abdomen","Abdomen",160,151],["r-wrist","Right wrist","Poignet droit",87,180],["l-wrist","Left wrist","Poignet gauche",233,180],
         ["r-knee","Right knee","Genou droit",138,242],["l-knee","Left knee","Genou gauche",182,242],["l-ankle","Left ankle","Cheville gauche",180,295],["r-ankle","Right ankle","Cheville droite",140,295]] },
-    back:{ title:"Corps humain · dos", note:"Le patient te tourne le dos. Sa droite est à droite de l’image.", image:body + '<path class="detail" d="M160 69v99m-25-67 20 9m30-9-20 9"/><path d="M125 305h30v18h-37m51-18h25l10 18h-35"/>',
+    back:{ title:"Corps humain · dos", note:"Le patient te tourne le dos. Sa droite est à droite de l’image.", image:"",
       zones:[["upper-back","Upper back","Haut du dos",160,104],["lower-back","Lower back","Bas du dos",160,155],["r-elbow","Right elbow","Coude droit",222,128],["l-elbow","Left elbow","Coude gauche",98,128],
         ["r-hip","Right hip","Hanche droite",183,184],["l-hip","Left hip","Hanche gauche",137,184],["r-calf","Right calf","Mollet droit",182,271],["l-calf","Left calf","Mollet gauche",138,271]] },
-    aircraft:{ title:"Biréacteur générique · dessus", note:"Le nez pointe vers le haut. Les côtés sont ceux de l’avion.", image:plane,
+    aircraft:{ title:"Biréacteur générique · dessus", note:"Le nez pointe vers le haut. Les côtés sont ceux de l’avion.", image:"",
       zones:[["nose","Nose","Nez",160,29],["fuselage","Fuselage","Fuselage",160,104],["l-engine","Left engine","Moteur gauche",101,162],["r-engine","Right engine","Moteur droit",219,162],
         ["l-wingtip","Left wingtip","Extrémité d’aile gauche",42,186],["r-wingtip","Right wingtip","Extrémité d’aile droite",278,186],["tail","Tail","Queue",160,263],["l-tail","Left horizontal stabiliser","Plan fixe horizontal gauche",117,281]] },
-    profile:{ title:"Biréacteur générique · profil", note:"Repères de vocabulaire. Les ouvertures dessinées ne sont pas propres à un modèle.", image:side,
+    profile:{ title:"Biréacteur générique · profil", note:"Repères de vocabulaire. Les ouvertures dessinées ne sont pas propres à un modèle.", image:"",
       zones:[["flight-deck","Flight deck","Poste de pilotage",55,134],["cabin","Passenger cabin","Cabine passagers",161,133],["door","Passenger door","Porte passagers",99,149],
         ["vertical","Vertical stabiliser","Dérive",282,97],["nose-gear","Nose landing gear","Train avant",78,205],["main-gear","Main landing gear","Train principal",182,205]] },
-    aerodrome:{ title:"Aérodrome fictif · plan simplifié", note:"Repère les infrastructures. Le tracé sert uniquement au vocabulaire.", image:map,
+    aerodrome:{ title:"Aérodrome fictif · plan simplifié", note:"Repère les infrastructures. Le tracé sert uniquement au vocabulaire.", image:"",
       zones:[["runway","Runway","Piste",150,154],["threshold","Runway threshold","Seuil de piste",150,36],["taxiway","Taxiway","Voie de circulation",219,246],
         ["apron","Apron","Aire de trafic",233,168],["stand","Aircraft stand","Poste de stationnement",285,170],["holding","Holding point","Point d’attente",211,91],
         ["terminal","Terminal","Aérogare",291,109],["tower","Control tower","Tour de contrôle",45,148],["hangar","Hangar","Hangar",43,72],["station","Fire station","Caserne",49,248]] },
-    medicalKit:{ title:"Matériel de secours", note:"Identifie les objets sans déduire leur usage clinique.", image:kit,
+    medicalKit:{ title:"Matériel de secours", note:"Identifie les objets sans déduire leur usage clinique.", image:"",
       zones:[["bag","First-aid bag","Sac de premiers secours",72,72],["monitor","Monitor","Moniteur",246,70],["stretcher","Stretcher","Brancard",98,218],["oxygen","Oxygen cylinder","Bouteille d’oxygène",236,222]] },
-    stationKit:{ title:"Matériel de la caserne", note:"Repère les objets du vestiaire et du local.", image:station,
+    stationKit:{ title:"Matériel de la caserne", note:"Repère les objets du vestiaire et du local.", image:"",
       zones:[["locker","Locker","Casier",86,89],["radio","Handheld radio","Radio portative",233,67],["hose","Fire hose","Tuyau d’incendie",88,231],["bench","Bench","Banc",243,220]] }
   };
   const tasks = [
@@ -65,7 +58,7 @@
     const world = ["front","back","medicalKit"].includes(boardId) ? "medical" : boardId === "aerodrome" ? "airport" : boardId === "stationKit" ? "station" : "aircraft";
     const concept = world === "station" ? "vocabulary" : world === "airport" ? "airfield" : world === "medical" ? (boardId === "medicalKit" ? "vocabulary" : "anatomy") : "airframe";
     return c.make(id,world,concept,"board",board.title,situation,
-      sound ? "Écoute, puis place l’étiquette sur le repère correspondant." : "Place l’étiquette sur le repère qui correspond à la consigne.",
+      sound ? "Écoute, puis touche la zone qui correspond au message." : "Place le mot au bon endroit.",
       zones[0][1],zones.map((zone) => zone[1]),
       zones[0][1] + " signifie « " + zones[0][2] + " ». " + board.note,
       { family:boardId + "-" + answerKey, audio:english, visual:{ boardId,answerKey,keys:zones.map(([id]) => id),sound:Boolean(sound) } });

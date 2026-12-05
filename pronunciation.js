@@ -51,7 +51,7 @@
     }
     root.addEventListener("pointerdown",(event) => {
       stopPress();
-      if (!event.isPrimary || event.button > 0 || event.target.closest("[data-drag-label],input,textarea,select")) return;
+      if (!event.isPrimary || event.button > 0 || event.target.closest("input,textarea,select")) return;
       const english = event.target.closest('[lang^="en"]');
       if (!english) return;
       const token = tokenAt(document,event.clientX,event.clientY,root);

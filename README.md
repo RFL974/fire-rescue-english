@@ -1,4 +1,4 @@
-# Fire Rescue English · 5.0.0
+# Fire Rescue English · 5.1.0
 
 [Application publique](https://rfl974.github.io/fire-rescue-english/)
 
@@ -28,11 +28,17 @@ La version 5 privilégie la qualité des activités. La dictée ne lit que les m
 ## Refonte mobile et interactions
 
 - **Radio et échanges humains** — les simulateurs ont un premier message, des possibilités de relance, une branche de récupération et une restitution. Le réglage de transcription distingue la pratique accompagnée de la lecture masquée. Les transcriptions consultées avant la réponse sont comptées comme aide.
-- **Planches** — les cibles sont des boutons. Sélection puis toucher ou clavier, ou poignée à Pointer Events. Les repères et le dialogue sont restaurés avec la mission. Les schémas sont pensés pour le repérage linguistique.
+- **Planches** — toucher directement l’illustration après l’écoute. Pour une étiquette écrite, la glisser en entier ou la sélectionner puis toucher la zone. La validation est une action distincte. Les choix et l’étape du dialogue se restaurent avec la mission.
 - **Prononciation** — maintenir environ 520 ms un mot dans un passage balisé en anglais. Le panneau peut relire le mot et la phrase. La lecture se déclenche au relâchement. Le déplacement annule le geste et la touche Entrée déclenche l’alternative « Prononciation » dans les exercices. La traduction est masquée avant validation. Les données vocales ne sont ni enregistrées ni transférées. Les indications conventionnelles et le rendu des chiffres utilisent la table SERA ; la qualité de rendu dépend de la synthèse disponible.
 - **Actifs mobiles** — cinq images d’ambiances hébergées par GitHub Pages et un cache préchargé de ressources versionnées.
 - **Écoute et restitution** — la première écoute, les réécoutes, le ralenti, l’indice, l’explication et la transcription sont distingués. Une indisponibilité de voix ne vaut pas échec. Les relais s’écoutent séparément avec une autre voix anglaise lorsqu’elle est disponible. La qualité réelle, les accents et l’accès hors ligne dépendent du navigateur.
-- **Localisation** — les corrections distinguent symptôme, zone, côté et association. Le schéma corrigé montre les repères choisis et attendus. « Symptôme général » et « Localisation non précisée » restent disponibles lorsque le récit ne permet pas de choisir une zone.
+- **Localisation** — les corrections distinguent symptôme, zone, côté et association. Le schéma corrigé montre les zones choisies et attendues. « Symptôme général » et « Localisation non précisée » restent disponibles lorsque le récit ne permet pas de choisir une zone.
+
+## Correctif ergonomique 5.1.0
+
+- L’anatomie, les aéronefs, le plan fictif et le matériel ont été redessinés en SVG. Les exercices partagent les mêmes zones tactiles et une mise en évidence indépendante des couleurs.
+- Les associations de symptômes conservent leurs scores distincts. Pour les symptômes multiples, le libellé choisi devient l’étiquette manipulable. Un seul symptôme se sélectionne, puis se localise d’un toucher. Une erreur de geste peut être corrigée avant de valider.
+- La recette de l’ensemble des planches contrôle les cibles de 44 pixels, le clavier, le défilement pendant le déplacement, l’annulation des gestes, l’appui long et les reprises. Les tests de voix utilisent une doublure logicielle. Sur iPhone et Android physiques, contrôler encore la prise en main, les zones système, l’appui long, le défilement au bord et la voix native.
 
 ## Fichiers et ajout de contenu
 
@@ -46,7 +52,7 @@ La version 5 privilégie la qualité des activités. La dictée ne lit que les m
 - **Planche** — ajouter un SVG original à `boards.js`, avec zones stables et cibles de test. Vérifier la latéralité, le point de vue, les zones de toucher sur 320 px et l’absence d’interprétation opérationnelle.
 - **Lexique et prononciation** — élargir `glossary.js` ou la liste contextualisée de `field-content.js`. Balisage `lang="en"` obligatoire pour les textes anglais intégrés au DOM. Une prononciation conventionnelle doit avoir une référence dans `SOURCES.md`.
 - **Message et faits** — ajouter les lignes à la fin de la famille dans `listening-content.js`, car leurs identifiants dépendent de leur position. Chaque unité associe une compétence, une réponse et deux propositions incompatibles avec le message. Une nouvelle mécanique sur le même message conserve la famille. Utiliser les tableaux dédiés pour les reformulations, les relances, les explications et un second interlocuteur.
-- **Symptôme et schéma** — ajouter une vue, des repères, puis un récit dans `body-content.js`. Vérifier que les réponses et le côté correspondent à ce que le patient dit. `field-practice.js` gère les contrôles, le résultat par unité et l’auto-évaluation.
+- **Symptôme et schéma** — ajouter une vue, ses zones et un récit dans `body-content.js`. Les dessins principaux sont dans `diagram-art.js`. `diagrams.js` relie zones, sélection, glissement et annulation. Vérifier que les réponses et le côté correspondent à ce que le patient dit. `field-practice.js` gère les contrôles, le résultat par unité et l’auto-évaluation.
 
 `learning.js` sélectionne et évalue les exercices. Les échéances utilisent J+1, J+3, J+7, J+14 et J+30. La maîtrise confirmée demande au moins trois familles, deux contextes et modes différents, ainsi qu’un nouveau succès autonome au moins trois jours après le premier, avec deux réussites autonomes consécutives. Les exercices fondamentaux exigent une réponse construite. Pour l’écoute, la restitution structurée évalue la compréhension indépendamment de l’expression.
 
@@ -67,6 +73,6 @@ La version 5 privilégie la qualité des activités. La dictée ne lit que les m
 1. Lancer `npm test` et `npm run audit`. La CI exécute ces contrôles sur chaque envoi et PR, puis déploie les fichiers statiques de `main` sur GitHub Pages.
 2. Servir le répertoire avec `python3 -m http.server 4187`. Exécuter `node scripts/browser-qa.mjs`, `node scripts/field-qa.mjs`, `node scripts/practice-qa.mjs` et `node scripts/context-qa.mjs` avec Playwright, Chromium et WebKit installés pour les tests locaux. `FRE_PLAYWRIGHT` permet d’indiquer un module installé à part, `FRE_URL` l’URL, et `FRE_SCREENSHOTS` le dossier des captures.
 3. Conserver le même numéro de version dans `package.json`, `index.html`, `sw.js` et l’écran Réglages pour chaque nouvelle publication. Le cache PWA et le stockage pédagogique restent indépendants.
-4. Vérifier le site public. Sur iPhone et Android physiques, vérifier l’interruption réelle par un appel, le verrouillage, les transitions audio entre applications, les voix disponibles en mode avion, le clavier natif, le glisser-déposer et l’installation à l’écran d’accueil.
+4. Exécuter `node scripts/visual-qa.mjs` pour la recette complète des zones et des gestes. Vérifier le site public. Sur iPhone et Android physiques, vérifier l’interruption réelle par un appel, le verrouillage, les transitions audio entre applications, les voix disponibles en mode avion, le clavier natif, le glisser-déposer et l’installation à l’écran d’accueil.
 
 Les seuils éditoriaux portent sur les ressources disponibles dans la banque. Les limitations restantes concernent les modalités ADP, l’absence d’audit indépendant des contenus et le contrôle sur appareil physique du toucher, du clavier, du partage natif et des voix locales.

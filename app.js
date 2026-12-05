@@ -317,7 +317,7 @@
       safe(item.visual || item.conversation ? content.mechanics[item.type] : stage + " · " + content.mechanics[item.type]) + '</p><h1>' + safe(exerciseTitle(item)) +
       '</h1>' + (item.conversation || practice.config(item) && item.brief?.mode !== "respond" ? "" :
       '<div class="situation">' + immersive.mixed(item.situation) + '</div>') + (item.conversation ? "" :
-      '<p class="question" id="question">' + (item.prompt.startsWith("___") ? immersive.en(item.prompt) : immersive.mixed(item.prompt)) + '</p>') +
+      '<p class="question" id="question">' + (item.visual ? safe(immersive.visualPrompt(item)) : item.prompt.startsWith("___") ? immersive.en(item.prompt) : immersive.mixed(item.prompt)) + '</p>') +
       (session.recovered ? '<details class="own-voice"><summary>Cette situation a été remplacée</summary>' +
         (session.recovered.draft ? '<p>Ta saisie précédente : ' + safe(session.recovered.draft) + '</p>' : '') + '</details>' : '') +
       (item.atlas ? '<details class="own-voice"><summary>Consulter les silhouettes</summary>' + atlasMarkup() + '</details>' : "") +
@@ -382,13 +382,15 @@
     const alternate = data().concepts[item.concept].wrong + data().concepts[item.concept].unknown >= 2;
     const explanation = content.audioTypes.includes(item.type) ? content.guides.listening[1] :
       (alternate && guide ? guide[1] : item.explanation);
-    return '<div class="help-actions">' +
+    const compact = item.visual || item.placement || item.anatomyDialogue;
+    return (compact ? '<details class="diagram-help"' + (session.panels.length ? " open" : "") + '><summary>Aides de l’exercice</summary>' : "") +
+      '<div class="help-actions">' +
       button("Un indice","hint","ghost") + button("Une explication","explanation","ghost") +
       button("Je ne sais pas","unknown","ghost") + button("Prononciation","pronounce","ghost") + '</div>' +
       (session.panels.includes("hint") ? '<p class="help-panel"><strong>Indice.</strong> ' + safe(hint(item)) + '</p>' : "") +
       (session.panels.includes("explanation") ? '<p class="help-panel"><strong>' + (alternate ? "Un autre angle." : "Point de repère.") + '</strong> ' +
         immersive.mixed(explanation) + '</p>' : "") +
-      (session.panels.includes("transcript") && !item.conversation && !practice.config(item) ? '<p class="help-panel"><strong>Entraînement avec transcription.</strong> Cette étape sera comptée avec aide si tu la réussis. ' + immersive.en(item.audio) + '</p>' : "");
+      (session.panels.includes("transcript") && !item.conversation && !item.visual && !practice.config(item) ? '<p class="help-panel"><strong>Entraînement avec transcription.</strong> Cette étape sera comptée avec aide si tu la réussis. ' + immersive.en(item.audio) + '</p>' : "") + (compact ? '</details>' : "");
   }
   function showHelp(kind) {
     if (!session || session.result) return;
@@ -490,19 +492,23 @@
   function refreshInteraction() {
     document.getElementById("interaction").innerHTML = interaction(current());
   }
-  function selectZone(key, dragged = false) {
-    if (!session || session.result || !current().visual || !current().visual.keys.includes(key)) return;
-    if (!dragged && !session.labelArmed) { say("Sélectionne d’abord l’étiquette, ou utilise la poignée."); return; }
+  function selectZone(key) {
+    if (!session || session.result) return;
+    const item = current();
+    const keys = item.visual?.keys || (session.exchange >= 2 ? item.anatomyDialogue?.keys : null);
+    if (!keys?.includes(key)) return;
     session.visualTarget = key;
-    session.labelArmed = true;
+    if (item.visual && !item.visual.sound) { session.labelArmed = true; window.FRE_DIAGRAMS.used("word"); }
     tick(); save(); refreshInteraction();
     view.querySelector('[data-zone="' + key + '"]')?.focus({preventScroll:true});
   }
   function placeSymptom(key,index = session?.practice?.armed) {
     if (!session || session.result || !current().placement || !practice.targets(current()).includes(key)) return;
-    if (!session.practice.selected[index]) { say("Choisis un symptôme, puis touche son étiquette."); return; }
+    const selected = session.practice.selected[index];
+    if (!selected || selected === "?") { say("Choisis un symptôme, puis touche la zone."); return; }
     session.practice.placed[index] = key;
     session.practice.armed = index;
+    if (current().placement.targets.length > 1) window.FRE_DIAGRAMS.used("symptoms");
     tick(); save(); refreshInteraction();
     view.querySelector('[data-zone="' + key + '"]')?.focus({preventScroll:true});
   }
@@ -621,7 +627,7 @@
       '<div class="button-row">' + button("Exporter la sauvegarde","export") + '</div><label class="spaced-heading" for="import-file">Importer une sauvegarde JSON</label>' +
       '<input id="import-file" type="file" accept="application/json,.json"></section><section class="settings-card"><h2>Installation et hors ligne</h2>' +
       '<p>Depuis Safari sur iPhone, ouvre Partager puis Sur l’écran d’accueil. Sur Android, utilise le menu de Chrome. Après mise en cache, les exercices écrits restent accessibles hors ligne.</p>' +
-      '<p class="app-note">Version <span id="app-version">5.0.0</span></p></section>');
+      '<p class="app-note">Version <span id="app-version">5.1.0</span></p></section>');
   }
   function lexicon() {
     render("missions", '<h1>Lexique</h1><p>' + content.lexicon.length + ' mots et expressions en contexte. Tu peux écouter leur prononciation.</p>' +
@@ -763,7 +769,10 @@
     const status = inExercise && session?.audioStatus;
     const relevant = () => playback === currentPlayback && session === pending && session?.index === step;
     audio.speak(standard ? immersive.radioAudio(text) : text,{ slow,preference:data().prefs.voice,
-      started() { if (status && relevant() && !session.result) { status.heard = true; save(); } },
+      started() { if (status && relevant() && !session.result) {
+        status.heard = true; save();
+        if (current().visual?.sound) view.querySelector('#interaction [data-action="speak"]').textContent = "Réécouter";
+      } },
       unavailable() {
       if (!relevant()) return;
       if (inExercise && session) {
@@ -854,15 +863,15 @@
         if (session && current().conversation?.relay && session.exchange >= 2) play(current().conversation.relay[1],false,true);
         break;
       case "arm-label":
-        if (session) { session.labelArmed = !session.labelArmed; tick(); save(); document.querySelector('[data-action="arm-label"]').setAttribute("aria-pressed",String(session.labelArmed)); }
+        if (session) { session.labelArmed = true; tick(); save(); document.querySelector('[data-action="arm-label"]').setAttribute("aria-pressed",String(session.labelArmed)); }
         break;
       case "clear-label":
-        if (session) { session.labelArmed = false; session.visualTarget = ""; tick(); save(); refreshInteraction(); view.querySelector('[data-action="arm-label"]').focus(); }
+        if (session) { session.labelArmed = false; session.visualTarget = ""; tick(); save(); refreshInteraction(); view.querySelector('[data-action="arm-label"],.diagram-zone')?.focus({preventScroll:true}); }
         break;
       case "check-zone":
         if (session?.visualTarget) {
           const item = current();
-          const index = item.visual.keys.indexOf(session.visualTarget);
+          const index = (item.visual?.keys || item.anatomyDialogue?.keys || []).indexOf(session.visualTarget);
           if (index >= 0) answer(item.choices[index]);
         }
         break;
@@ -906,11 +915,14 @@
         session.practice.armed = Number(item.mapLabel); tick(); save(); refreshInteraction();
         view.querySelector('[data-map-label="' + item.mapLabel + '"]')?.focus({preventScroll:true});
       } else if (item.mapClear !== undefined && current().placement) {
-        delete session.practice.placed[item.mapClear]; tick(); save(); refreshInteraction();
+        delete session.practice.placed[item.mapClear]; session.practice.armed = Number(item.mapClear); tick(); save(); refreshInteraction();
         view.querySelector('[data-map-label="' + item.mapClear + '"]')?.focus({preventScroll:true});
       } else if (item.zone !== undefined) {
-        if (current().placement) placeSymptom(item.zone);
-        else selectZone(item.zone);
+        const hit = event.detail && target.closest(".diagram-board") ?
+          window.FRE_DIAGRAMS.targetAt(view,event.clientX,event.clientY) : target;
+        if (!hit) return;
+        if (current().placement) placeSymptom(hit.dataset.zone);
+        else selectZone(hit.dataset.zone);
       }
       else if (item.reply !== undefined) chooseBranch(item.reply);
       else if (item.answer !== undefined) answer(item.answer);
@@ -992,9 +1004,9 @@
       }
     }
   });
-  immersive.drag(view,(key,label) => {
+  window.FRE_DIAGRAMS.install(view,(key,label) => {
     if (label !== undefined) placeSymptom(key,Number(label));
-    else selectZone(key,true);
+    else selectZone(key);
   });
   if (!data().prefs.welcomed) trust(true);
   else if (data().resumeOnLaunch === "diagnostic") resume(data().diagnostic.checkpoint);

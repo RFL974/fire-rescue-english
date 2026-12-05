@@ -95,7 +95,7 @@
       openingOrder:openingOrder.length === opening.length && new Set(openingOrder).size === opening.length &&
         openingOrder.every((index) => Number.isInteger(index) && index >= 0 && index < opening.length) ? [...openingOrder] : opening.map((_,i) => i),
       branch:opening.includes(value.branch) ? value.branch : "",
-      visualTarget:item.visual?.keys.includes(value.visualTarget) ? value.visualTarget : "",
+      visualTarget:(item.visual?.keys || item.anatomyDialogue?.keys)?.includes(value.visualTarget) ? value.visualTarget : "",
       ...(practice()?.config(item) ? { practice:practice().sanitize(item,value.practice) } : {}),
       ...(learn.hasAudio(item) && !practice()?.config(item) ? { audioStatus:{
         heard:!replaced && value.audioStatus?.heard === true,failed:!replaced && value.audioStatus?.failed === true

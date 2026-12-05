@@ -4,7 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 const browser = vm.createContext({ window:{} });
-for (const name of ["missions","pedagogy","variations","field-content","boards","expanded-bank","glossary","listening-content","body-content","language","review-content","learning","progress","immersive","field-practice","pronunciation"]) {
+for (const name of ["missions","pedagogy","variations","field-content","boards","expanded-bank","glossary","listening-content","body-content","language","review-content","learning","progress","diagram-art","diagrams","immersive","field-practice","pronunciation"]) {
   vm.runInContext(await readFile(new URL("../" + name + ".js",import.meta.url),"utf8"),browser);
 }
 const { FRE_CONTENT:c,FRE_LEARNING:l,FRE_VARIATIONS:v,FRE_FIELD:f,FRE_BOARDS:b,FRE_PROGRESS:p,FRE_IMMERSIVE:i,FRE_PRONUNCIATION:pron } = browser.window;
@@ -61,6 +61,10 @@ test("les séquences radio et patient ont des relances, un retour et des faits s
 test("les planches ont des repères valides et des côtés référencés selon le point de vue", () => {
   assert.equal(Object.keys(b.boards).length,22);
   assert.equal(b.aircraftTypes.length,7);
+  for (const [id,board] of Object.entries(b.boards)) {
+    assert.match(board.image,/<(?:path|g|circle|rect)\b/,id);
+    assert.ok(board.zones.every(([,en,fr,x,y]) => en && fr && x > 0 && x < 320 && y > 0 && y < 332),id);
+  }
   for (const q of b.visuals) {
     const board = b.boards[q.visual.boardId];
     assert.equal(new Set(q.visual.keys).size,4,q.id);

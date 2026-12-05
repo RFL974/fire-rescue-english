@@ -38,7 +38,7 @@ async function viewport(page,label) {
     await page.setViewportSize({width,height:width < 700 ? 780 : 920});
     const result = await page.evaluate(() => ({
       width:innerWidth,document:document.documentElement.scrollWidth,
-      touch:[...document.querySelectorAll(".map-pin,.drag-handle,.practice-audio .audio-controls button")].every((button) => button.offsetHeight >= 44)
+      touch:[...document.querySelectorAll(".diagram-zone,.diagram-chip,.practice-audio .audio-controls button:not([data-action=stop-audio])")].every((button) => button.offsetHeight >= 44)
     }));
     assert.ok(result.document <= result.width,label + " déborde à " + width + " px");
     assert.ok(result.touch,label + " cible tactile trop courte à " + width + " px");
@@ -79,7 +79,7 @@ async function drag(page,sourceSelector,targetSelector,pointer) {
   await page.evaluate(({sourceSelector,from,to}) => {
     const handle = document.querySelector(sourceSelector);
     for (const [type,c] of [["pointerdown",from],["pointermove",to],["pointerup",to]]) {
-      handle.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerType:"touch",pointerId:53,clientX:c.x,clientY:c.y}));
+      handle.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerType:"touch",pointerId:53,isPrimary:true,clientX:c.x,clientY:c.y}));
     }
   },{sourceSelector,from,to});
 }
@@ -195,7 +195,15 @@ for (const [name,engine,options] of [
     await button(page,"Transcription").tap();
     assert.match(await page.locator(".transmissions").innerText(),/just above the elbow/);
     await capture(page,"08-dialogue-anatomique");
-    await page.locator('[data-answer="Left upper arm"]').tap();
+    const beforeDiagram = await get(page);
+    await page.locator('[data-zone="l-upper-arm"]').tap();
+    const unvalidated = await get(page);
+    assert.equal(unvalidated.active.visualTarget,"l-upper-arm");
+    assert.equal(unvalidated.history.length,beforeDiagram.history.length);
+    assert.equal(unvalidated.xp,beforeDiagram.xp);
+    await page.reload();
+    assert.equal(await page.locator('[data-zone="l-upper-arm"]').getAttribute("aria-pressed"),"true");
+    await button(page,"Valider").tap();
     assert.match(await page.locator("#feedback-zone").innerText(),/Réussite après explication/);
 
     await choose(page,"medical","C4-BODY-4-1");

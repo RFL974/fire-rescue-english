@@ -283,7 +283,7 @@ Faiblesse généralisée|back|I feel weak all over. It isn’t just one arm or o
       return { symptom,region,zone,options:[symptom,opposite,wrong] };
     });
     return c.make(id,"medical","symptom-map","placement",title,"Patient ou accompagnant fictif.",
-      "Identifie chaque symptôme, puis place son étiquette sur le schéma.",
+      targets.length > 1 ? "Identifie les symptômes, puis place-les sur le schéma." : "Identifie le symptôme, puis touche la zone décrite.",
       targets.map(({zone}) => zone).join(", "),[],"Vérifie le symptôme, la zone et le côté indiqués, selon le point de vue du patient.",{
         audio, channel:"patient", difficulty:targets.length === 1 ? 1 : index < 5 ? 2 : 3,
         placement:{ board,keys:keys.split(" "),targets,sound:true,language:"fr" }
@@ -291,7 +291,7 @@ Faiblesse généralisée|back|I feel weak all over. It isn’t just one arm or o
   });
   const mapVariants = mapQuestions.map((item) => ({
     ...item, id:item.id + "-en", variant:true,
-    prompt:"Lis le récit, puis associe les termes anglais aux zones indiquées.",
+    prompt:item.placement.targets.length > 1 ? "Lis le récit, puis place les symptômes sur le schéma." : "Lis le récit et identifie le symptôme, puis touche la zone décrite.",
     placement:{ ...item.placement,sound:false,language:"en" }
   }));
   const landmarkTasks = views.flatMap((id,index) => {
@@ -299,7 +299,7 @@ Faiblesse généralisée|back|I feel weak all over. It isn’t just one arm or o
     return zoneList.slice(0,2).map(([answerKey,label,fr],offset) => {
       const other = zoneList.filter(([key]) => key !== answerKey).slice(-3);
       return c.make("C4-BODY-"+(index+1)+"-"+(offset+1),"medical","anatomy","board",boards[id].title,
-        "Travaille les repères anatomiques à partir du schéma.",offset ? "Écoute, puis place l’étiquette." : "Lis le terme, puis place l’étiquette.",
+        "Travaille les repères anatomiques à partir du schéma.",offset ? "Écoute, puis touche la partie du corps mentionnée." : "Place le mot au bon endroit.",
         label,[label,...other.map(([,en]) => en)],"« " + label + " » désigne cette zone : " + fr + ". " + boards[id].note,{
           family:"body-views-"+id,audio:label,visual:{ boardId:id,answerKey,keys:[answerKey,...other.map(([key]) => key)],sound:Boolean(offset) }
         });
@@ -331,10 +331,10 @@ Préciser une éraflure|arm|I scraped my left arm against the seat.|Which part o
   });
   const equipment = {
     softKit:{ title:"Matériel · textile et protection",note:"Reconnais les objets. La planche travaille le vocabulaire.",
-      image:'<rect x="34" y="46" width="72" height="66" rx="8"/><path class="detail" d="M37 68q26-18 65 6m-65 7q33-11 65 6"/><path d="M191 48h93v62h-93z"/><path class="detail" d="M205 59h65v38h-65z"/><path d="M52 274l-13-61q10-11 24 11l2-43q7-11 11 2l5 22 4-28q9-8 12 3l1 28 8-17q10-7 11 3l-6 44-16 29z"/><path d="M192 202h100v76H192z"/><path class="detail" d="M192 223h100m-90-12v57m13-57v57m13-57v57"/>',
+      image:"",
       zones:[["bandage","Bandage","Bande",70,73],["dressing","Dressing","Pansement",237,78],["gloves","Gloves","Gants",78,231],["blanket","Blanket","Couverture",242,238]] },
     toolsKit:{ title:"Matériel · repères et contrôle",note:"Reconnais les objets, sans faire d’exercice de soin.",
-      image:'<rect x="39" y="36" width="80" height="90" rx="7"/><path class="detail" d="M49 58h50v42H49zM48 124q14 32 61 11"/><path d="M207 39h21l10 81-11 8h-12z"/><path class="detail" d="M213 54h17m-14 16h12"/><path d="M36 199q40-39 91 0l-20 62H56z"/><path class="detail" d="M76 183v-15m-38 39-17-10m88 10 19-10"/><path d="M204 185h83v81h-83z"/><path class="detail" d="M209 198h72m-72 14h72m-72 14h72m-72 14h72m-72 14h72"/>',
+      image:"",
       zones:[["cuff","Blood pressure cuff","Brassard de tension",78,77],["thermometer","Thermometer","Thermomètre",220,78],
         ["oxygen-mask","Oxygen mask","Masque à oxygène",78,211],["splint","Splint","Attelle",246,224]] }
   };
@@ -343,7 +343,7 @@ Préciser une éraflure|arm|I scraped my left arm against the seat.|Which part o
     board.zones.map(([answerKey,label,fr],index) => {
       const other = board.zones.filter(([id]) => id !== answerKey);
       return c.make("C4-KIT-"+(group*4+index+1),"medical","vocabulary","board",board.title,
-        "Un collègue nomme un objet du matériel.", "Écoute, puis place l’étiquette sur le repère correspondant.",
+        "Un collègue nomme un objet du matériel.", "Écoute, puis touche le matériel mentionné.",
         label,[label,...other.map(([,en]) => en)],"« " + label + " » signifie « " + fr + " ».",{
           family:"kit-"+answerKey,audio:label,visual:{ boardId,answerKey,keys:[answerKey,...other.map(([key]) => key)],sound:true }
         });

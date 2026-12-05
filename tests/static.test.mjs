@@ -3,7 +3,7 @@ import { access, readFile } from "node:fs/promises";
 import test from "node:test";
 
 const root = new URL("../", import.meta.url);
-const scripts = ["missions.js","pedagogy.js","variations.js","field-content.js","boards.js","expanded-bank.js","glossary.js","listening-content.js","body-content.js","language.js","review-content.js","learning.js","progress.js","audio.js","immersive.js","field-practice.js","pronunciation.js","app.js"];
+const scripts = ["missions.js","pedagogy.js","variations.js","field-content.js","boards.js","expanded-bank.js","glossary.js","listening-content.js","body-content.js","language.js","review-content.js","learning.js","progress.js","audio.js","diagram-art.js","diagrams.js","immersive.js","field-practice.js","pronunciation.js","app.js"];
 const photos = ["airport","comms","intervention","medical","station"].map((id) => "assets/field-" + id + ".jpg");
 const assets = ["styles.css","field.css", ...scripts, "manifest.webmanifest", "assets/icon-192.png", "assets/icon-512.png", ...photos];
 

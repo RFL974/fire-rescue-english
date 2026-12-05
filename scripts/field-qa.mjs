@@ -42,7 +42,7 @@ for (const [name,engine,options] of [
       Object.defineProperty(window,"speechSynthesis",{value:{
         getVoices:() => [{name:"Test English UK",lang:"en-GB",voiceURI:"test",localService:true}],
         cancel() {},addEventListener() {},
-        speak(utterance) { window.__audio.push([utterance.text,utterance.rate]); if (window.__failVoice) utterance.onerror({error:"voice-unavailable"}); }
+        speak(utterance) { window.__audio.push([utterance.text,utterance.rate]); if (window.__failVoice) utterance.onerror({error:"voice-unavailable"}); else utterance.onstart?.(); }
       }});
     });
     const page = await context.newPage();
@@ -141,62 +141,64 @@ for (const [name,engine,options] of [
 
     await launch(page,"VIS-corps");
     await put(page,"10-anatomie");
-    const map = page.locator(".visual-board");
-    const handle = page.locator("[data-drag-label]");
-    await map.scrollIntoViewIfNeeded();
-    await handle.scrollIntoViewIfNeeded();
     const target = page.locator('[data-zone="r-shoulder"]');
-    await page.evaluate(() => {
-      const points = [document.querySelector("[data-drag-label]"),document.querySelector('[data-zone="r-shoulder"]')];
-      window.scrollBy(0,Math.min(...points.map((node) => node.getBoundingClientRect().top)) - 110);
-    });
-    const from = await handle.boundingBox();
-    const to = await target.boundingBox();
-    await page.mouse.move(from.x + from.width/2,from.y + from.height/2);
-    await page.mouse.down();
-    await page.mouse.move(to.x + to.width/2,to.y + to.height/2,{steps:8});
-    await put(page,"11-deplacement");
-    await page.mouse.up();
+    assert.equal(await page.locator("[data-drag-label]").count(),0);
+    assert.equal(await btn(page,"Valider").isDisabled(),true);
+    assert.equal(await btn(page,"Retirer mon choix").count(),0);
+    await btn(page,"Écouter").tap();
+    const beforeTap = await data(page);
+    await target.tap();
     assert.equal((await data(page)).active.visualTarget,"r-shoulder");
+    assert.equal((await data(page)).xp,beforeTap.xp);
+    assert.equal((await data(page)).history.length,beforeTap.history.length);
     await page.reload();
     assert.equal(await target.getAttribute("aria-pressed"),"true");
-    await btn(page,"Annuler").click();
+    await btn(page,"Retirer mon choix").tap();
     assert.equal((await data(page)).active.visualTarget,"");
-    await page.locator('[data-action="arm-label"]').click();
     await target.tap();
-    await btn(page,"Valider le repère").click();
+    await btn(page,"Valider").tap();
     assert.match(await page.locator("#feedback-zone").innerText(),/Réussite autonome/);
     await launch(page,"VIS-avion");
     await put(page,"12-aeronef");
     const touchTarget = page.locator('[data-zone="l-engine"]');
-    await touchTarget.scrollIntoViewIfNeeded();
-    await page.evaluate(() => {
-      const handle = document.querySelector("[data-drag-label]");
-      const target = document.querySelector('[data-zone="l-engine"]');
-      const centre = (node) => {
-        const r = node.getBoundingClientRect();
-        return {clientX:r.x+r.width/2,clientY:r.y+r.height/2};
-      };
-      handle.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerType:"touch",pointerId:45,...centre(handle)}));
-      handle.dispatchEvent(new PointerEvent("pointermove",{bubbles:true,pointerType:"touch",pointerId:45,...centre(target)}));
-      handle.dispatchEvent(new PointerEvent("pointerup",{bubbles:true,pointerType:"touch",pointerId:45,...centre(target)}));
-    });
-    assert.equal((await data(page)).active.visualTarget,"l-engine");
+    assert.equal(await page.locator("[data-drag-label]").count(),0);
     await page.evaluate(() => { window.__failVoice = true; });
-    await btn(page,"Écouter").click();
-    assert.match(await page.locator("#aid-zone").innerText(),/Entraînement avec transcription/);
-    await btn(page,"Valider le repère").click();
+    await btn(page,"Écouter").tap();
+    assert.match(await page.locator("#interaction").innerText(),/Entraînement avec transcription/);
+    await touchTarget.tap();
+    await btn(page,"Valider").tap();
     assert.match(await page.locator("#feedback-zone").innerText(),/Réussite après explication/);
     await page.evaluate(() => { window.__failVoice = false; });
+    await btn(page,"Continuer").tap();
+    const chip = page.locator("[data-drag-label]");
+    assert.equal(await chip.innerText(),"Right wingtip");
+    const wingtip = page.locator('[data-zone="r-wingtip"]');
+    await page.evaluate(() => {
+      const label = document.querySelector("[data-drag-label]");
+      window.scrollBy(0,label.getBoundingClientRect().top - 130);
+    });
+    const from = await chip.boundingBox();
+    const to = await wingtip.boundingBox();
+    await page.mouse.move(from.x + from.width/2,from.y + from.height/2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width/2,to.y + to.height/2,{steps:8});
+    await page.locator(".drag-ghost").waitFor();
+    assert.equal((await data(page)).active.visualTarget,"");
+    await put(page,"11-deplacement");
+    await page.mouse.up();
+    assert.equal((await data(page)).active.visualTarget,"r-wingtip");
+    await btn(page,"Valider").tap();
+    assert.match(await page.locator("#feedback-zone").innerText(),/Réussite autonome/);
     await launch(page,"VIS-plan");
     for (const width of widths) {
       await page.setViewportSize({width,height:width < 700 ? 720 : 900});
       await noOverflow(page,name + " plan " + width);
-      assert.ok(await page.locator(".map-pin").evaluateAll((pins) => pins.every((pin) => pin.offsetWidth >= 44 && pin.offsetHeight >= 44)));
+      assert.ok(await page.locator(".diagram-zone").evaluateAll((pins) => pins.every((pin) => pin.offsetWidth >= 44 && pin.offsetHeight >= 44)));
     }
     await page.setViewportSize({width:390,height:844});
     await put(page,"13-aerodrome");
     for (let step=1;step<=10;step+=1) {
+      if (await page.locator(".diagram-help summary").count()) await page.locator(".diagram-help summary").click();
       await btn(page,"Je ne sais pas").click();
       await btn(page,step===10 ? "Terminer" : "Continuer").click();
     }
@@ -218,6 +220,6 @@ for (const [name,engine,options] of [
     assert.match(await page.locator("#feedback-zone").innerText(),/Réussite après explication/);
     assert.equal((await data(page)).history.filter((entry) => entry.id === after.active.ids[0]).length,1);
     assert.deepEqual(errors,[]);
-    console.log(name + " : appui long, tour/PNT/patient, bifurcation, reprise, souris, pointeur tactile, 9 largeurs, voix indisponible et simulations hors ligne.");
+    console.log(name + " : appui long, tour/PNT/patient, bifurcation, reprise, souris, toucher direct, 9 largeurs, voix indisponible et simulations hors ligne.");
   } finally { await browser.close(); }
 }

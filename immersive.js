@@ -1,7 +1,6 @@
 (function () {
   "use strict";
   const field = window.FRE_FIELD;
-  const { boards } = window.FRE_BOARDS;
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g,(char) =>
     ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[char]);
   const en = (value) => '<span lang="en">' + esc(value) + '</span>';
@@ -62,79 +61,42 @@
       (phase === 1 && !session.result ? '<div class="button-row">' + btn("Relance guidée","guided-reply","ghost") + '</div>' : "") +
       (final && !session.result ? '<details class="own-voice"><summary>Essaie à voix haute</summary><p>Dis la réponse, puis compare-la à la correction après validation. Aucun son n’est enregistré.</p></details>' : "");
   }
+  function visualPrompt(item) {
+    const { boardId,sound } = item.visual;
+    if (!sound) return "Place le mot au bon endroit.";
+    if (["aircraft","profile"].includes(boardId)) return "Écoute, puis touche la partie de l’avion mentionnée.";
+    if (boardId === "aerodrome") return "Écoute, puis touche l’endroit indiqué sur le plan.";
+    if (["medicalKit","stationKit","softKit","toolsKit"].includes(boardId)) return "Écoute, puis touche le matériel mentionné.";
+    return "Écoute, puis touche la partie du corps mentionnée.";
+  }
+  function diagramControls(session) {
+    if (session.result) return "";
+    return '<div class="diagram-actions"><button class="primary" type="button" data-action="check-zone"' +
+      (session.visualTarget ? "" : " disabled") + '>Valider</button>' +
+      (session.visualTarget ? btn("Retirer mon choix","clear-label","ghost") : "") + '</div>';
+  }
   function anatomyReply(item,session) {
-    const board = boards[item.anatomyDialogue.board];
-    return '<p class="field-note">' + esc(board.note) + '</p><div class="visual-board anatomy-map" aria-label="' + esc(board.title) +
-      '"><svg viewBox="0 0 320 332" aria-hidden="true">' + board.image + '</svg>' +
-      session.order.map((index,position) => {
-        const key = item.anatomyDialogue.keys[index];
-        const [,label,,x,y] = board.zones.find(([id]) => id === key);
-        const correct = session.result && index === 0;
-        return '<button type="button" class="map-pin' + (correct ? " right-pin" : "") + '" data-answer="' + esc(label) +
-          '" aria-label="Repère ' + (position + 1) + (correct ? " · réponse attendue" : "") + '" style="--x:' +
-          (100*x/320) + '%;--y:' + (100*y/332) + '%"' + (session.result ? " disabled" : "") + '>' + (position + 1) + (correct ? "<span>✓</span>" : "") + '</button>';
-      }).join("") + '</div>';
+    const { board,keys } = item.anatomyDialogue;
+    return '<div class="diagram-activity">' + diagram(board,keys,keys[0],session) + diagramControls(session) + '</div>';
   }
-  function boardMarkup(item, session) {
+  function diagram(boardId,keys,answer,session) {
+    return window.FRE_DIAGRAMS.render(boardId,keys,{
+      selected:session.visualTarget ? [session.visualTarget] : [],
+      correct:session.result ? [answer] : [], editable:!session.result, reveal:Boolean(session.result)
+    });
+  }
+  function boardMarkup(item,session) {
     const { visual } = item;
-    const board = boards[visual.boardId];
-    const step = session.result;
-    const reveal = !visual.sound || session.panels.includes("transcript") || step;
-    const targetLabel = visual.sound && !reveal ? '<span>Étiquette audio</span>' : en(item.answer);
-    const targetButtons = session.order.map((index) => {
-      const key = visual.keys[index];
-      const [,label,,x,y] = board.zones.find(([id]) => id === key);
-      const pressed = session.visualTarget === key;
-      const letter = "ABCD"[session.order.indexOf(index)];
-      const right = step && key === visual.answerKey;
-      return '<button class="map-pin' + (right ? " right-pin" : "") + '" data-zone="' + key + '" type="button" style="--x:' +
-        (100*x/320) + '%;--y:' + (100*y/332) + '%" aria-label="Repère ' + letter + (right ? ' : ' + esc(label) : "") +
-        '" aria-pressed="' + pressed + '"' + (step ? " disabled" : "") + '>' + letter + (right ? "<span>✓</span>" : "") + '</button>';
-    }).join("");
-    return '<p class="field-note">' + esc(board.note) + '</p>' +
-      (visual.sound ? '<div class="audio-controls">' + btn("Écouter","speak") + btn("Au ralenti","slow","ghost") +
-        (!reveal ? btn("Transcription","transcript","ghost") : "") + '</div>' : '<p class="visual-cue">' + en(item.audio) + '</p>') +
-      (!step ? '<div class="map-controls"><button class="field-label" type="button" data-action="arm-label" aria-pressed="' + Boolean(session.labelArmed) + '">' +
-        targetLabel + '</button><button type="button" class="drag-handle" data-drag-label aria-label="Faire glisser l’étiquette vers un repère">⠿</button>' +
-        btn("Annuler","clear-label","ghost") + '</div><p class="field-note">Sélectionne l’étiquette puis touche un repère, ou utilise la poignée.</p>' : "") +
-      '<div class="visual-board" aria-label="' + esc(board.title) + '"><svg viewBox="0 0 320 332" aria-hidden="true" focusable="false">' +
-      board.image + '</svg>' + targetButtons + '</div>' +
-      (!step ?
-        '<button class="primary" type="button" data-action="check-zone"' + (session.visualTarget ? "" : " disabled") + '>Valider le repère</button>' : "");
+    const { boardId,sound } = visual;
+    const reveal = session.panels.includes("transcript") || session.result;
+    const label = !sound && !session.result ?
+      '<div class="diagram-labels"><button class="diagram-chip" type="button" data-action="arm-label" data-drag-label aria-pressed="' +
+      Boolean(session.labelArmed) + '">' + en(item.answer) + '</button></div>' + window.FRE_DIAGRAMS.cue("word") : "";
+    const audio = sound ? '<div class="audio-controls diagram-audio">' + btn(session.audioStatus?.heard ? "Réécouter" : "Écouter","speak") +
+      btn("Au ralenti","slow","ghost") + (!reveal ? btn("Transcription","transcript","ghost") : "") + '</div>' : "";
+    return '<div class="diagram-activity">' + audio + (reveal && sound ? '<p class="visual-cue"><small>Entraînement avec transcription</small>' + en(item.audio) + '</p>' : "") +
+      (!sound && /^(?:My |I |It )/.test(item.audio) && !session.result ? '<p class="visual-cue">' + en(item.audio) + '</p>' : "") +
+      label + diagram(boardId,visual.keys,visual.answerKey,session) + diagramControls(session) + '</div>';
   }
-  function drag(root, drop) {
-    let active;
-    function clean() {
-      active?.handle.classList.remove("dragging");
-      active?.ghost.remove();
-      active = null;
-    }
-    root.addEventListener("pointerdown",(event) => {
-      const handle = event.target.closest("[data-drag-label]");
-      if (!handle || event.button > 0) return;
-      clean();
-      const ghost = document.createElement("span");
-      ghost.className = "drag-ghost";
-      ghost.textContent = (handle.closest(".map-controls") || root).querySelector(".field-label")?.textContent || "Étiquette";
-      ghost.style.transform = "translate(" + event.clientX + "px," + event.clientY + "px)";
-      document.body.append(ghost);
-      active = { handle,ghost,id:event.pointerId };
-      handle.classList.add("dragging");
-      if (event.isTrusted) handle.setPointerCapture?.(event.pointerId);
-      event.preventDefault();
-    });
-    root.addEventListener("pointermove",(event) => {
-      if (active?.id === event.pointerId) active.ghost.style.transform = "translate(" + event.clientX + "px," + event.clientY + "px)";
-    });
-    root.addEventListener("pointerup",(event) => {
-      if (active?.id !== event.pointerId) return;
-      const target = document.elementFromPoint(event.clientX,event.clientY)?.closest("[data-zone]");
-      const label = active.handle.dataset.mapDrag;
-      clean();
-      if (target) drop(target.dataset.zone,label);
-    });
-    root.addEventListener("pointercancel",clean);
-    root.addEventListener("lostpointercapture",clean);
-  }
-  window.FRE_IMMERSIVE = { esc,en,isEnglish,mixed,radioAudio,message,conversationMarkup,boardMarkup,drag };
+  window.FRE_IMMERSIVE = { esc,en,isEnglish,mixed,radioAudio,message,conversationMarkup,boardMarkup,visualPrompt };
 }());
