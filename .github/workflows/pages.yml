@@ -25,6 +25,7 @@ jobs:
         with:
           node-version: 22
       - run: npm test
+      - run: npm run audit
 
   deploy:
     if: github.ref == 'refs/heads/main'

@@ -4,7 +4,8 @@
   const learn = window.FRE_LEARNING;
   const key = "fire-rescue-english.progress";
   // Cached applications that predate multiple checkpoints must leave this save intact.
-  const schema = 5;
+  const schema = 6;
+  const language = window.FRE_LANGUAGE;
   const outcomes = ["autonomous","hinted","explained","incorrect","unknown","compare","partial"];
   const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
   const isDate = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value));
@@ -19,7 +20,7 @@
     "brief-negative":"negative","brief-certainty":"certainty","brief-symptom":"symptom","symptom-map":"association"
   };
   function supportsSkill(item,id) {
-    return item?.concept === id ||
+    return item?.concept === id || item?.legacyConcept === id ||
       (["units","relay"].includes(item?.brief?.mode) && item.brief.units.some(({concept}) => concept === id)) ||
       (item?.placement && ["brief-place","brief-side","brief-symptom"].includes(id));
   }
@@ -28,7 +29,7 @@
     return {
       version:schema, createdAt:new Date().toISOString(), updatedAt:null, xp:0, completed:{},
       concepts:Object.fromEntries(content.concepts.map(({ id }) => [id, learn.newSkill()])),
-      trainingDays:[], history:[], seen:[], presented:[], sessions:[], seconds:0, distinctions:{},
+      trainingDays:[], history:[], samples:[], seen:[], presented:[], sessions:[], seconds:0, distinctions:{},
       diagnostic:{ done:false, legacyDone:false, completedAt:null, checkpoint:null, result:[] },
       active:null, parked:[], resumeOnLaunch:null, prefs:{ welcomed:false, voice:"", weeklyGoal:3, transcripts:false }
     };
@@ -37,7 +38,15 @@
     if (!isRecord(entry) || !learn.bank.has(entry.id) || !outcomes.includes(entry.outcome)) return null;
     return { id:entry.id, outcome:entry.outcome, day:isDate(entry.day) ? entry.day : null,
       signal:Object.hasOwn(learn.signals, entry.signal) ? entry.signal : null,
-      ...(isRecord(entry.practice) ? { practice:sanitizePracticeResult(learn.bank.get(entry.id),entry.practice) } : {}) };
+      ...(isRecord(entry.practice) ? { practice:sanitizePracticeResult(learn.bank.get(entry.id),entry.practice) } : {}),
+      ...(isRecord(entry.interpretation) ? { interpretation:sanitizeInterpretation(entry.interpretation) } : {}) };
+  }
+  function sanitizeInterpretation(value) {
+    if (!isRecord(value) || !language || !Object.hasOwn(language.categories,value.category)) return undefined;
+    return { category:value.category,confidence:["certain","controlled","partial","uncertain","none"].includes(value.confidence) ? value.confidence : "none",
+      code:Object.hasOwn(language.details,value.code) ? value.code : null, method:value.method === "alternate" ? "alternate" : "direct",
+      meaning:["audio","text","undetermined"].includes(value.meaning) ? value.meaning : null,
+      conversation:value.conversation === true, remediation:["success","review"].includes(value.remediation) ? value.remediation : null };
   }
   function sanitizePracticeResult(item,value) {
     const mode = item.brief?.mode || (item.placement ? "placement" : null);
@@ -47,12 +56,13 @@
       explanation:value.explanation === true, rated:value.rated === true,
       self:practice()?.sanitize(item,{self:value.self}).self || [],
       facts:list(value.facts).slice(0,12).filter((fact) => isRecord(fact) && content.concepts.some(({id}) => id === fact.concept))
-        .map(({concept,pass}) => ({ concept,pass:typeof pass === "boolean" ? pass : null })) };
+        .map(({concept,pass,status}) => ({ concept,pass:typeof pass === "boolean" ? pass : null,
+          ...(["match","missing","uncertain","contradiction"].includes(status) ? {status} : {}) })) };
   }
   function checkpoint(value, diagnostic = false) {
     if (!isRecord(value) || !["daily","short","episode","single","review","challenge","diagnostic"].includes(value.kind) ||
         (value.kind === "diagnostic") !== diagnostic) return null;
-    const ids = list(value.ids);
+    const ids = [...list(value.ids)];
     if (ids.length === 0 || ids.length > 30 || ids.some((id) => !learn.bank.has(id))) return null;
     if (!Number.isInteger(value.index) || value.index < 0 || value.index >= ids.length) return null;
     if (!diagnostic && ids.length !== 10) return null;
@@ -60,6 +70,14 @@
     const answered = Boolean(value.result && outcomes.includes(value.result.outcome));
     if (answers.length !== value.index + Number(answered) ||
         answers.some((entry, i) => entry?.id !== ids[i])) return null;
+    const old = ids[value.index];
+    if (!diagnostic) {
+      for (let index = value.index + Number(answered); index < ids.length; index += 1) {
+        const previous = learn.bank.get(ids[index]);
+        if (previous.retired) ids[index] = learn.replacementFor(previous,new Set(ids))?.id || previous.id;
+      }
+    }
+    const replaced = old !== ids[value.index];
     const item = learn.bank.get(ids[value.index]);
     const order = list(value.order);
     const validOrder = order.length === item.choices.length && new Set(order).size === order.length &&
@@ -70,17 +88,25 @@
       ...(value.kind === "episode" ? { episodeId:text(value.episodeId,100) || episodeIds.get(value.title) } : {}),
       order:validOrder ? [...order] : item.choices.map((_, i) => i),
       words:[...new Set(list(value.words).filter((index) => Number.isInteger(index) && index >= 0 && index < item.choices.length))],
-      draft:text(value.draft,320), pair:item.choices.includes(value.pair) ? value.pair : "",
+      draft:replaced ? "" : text(value.draft,320), pair:item.choices.includes(value.pair) ? value.pair : "",
+      recovered:replaced ? { id:old,draft:text(value.draft,320) } :
+        learn.bank.has(value.recovered?.id) ? { id:value.recovered.id,draft:text(value.recovered.draft,320) } : null,
       exchange:item.conversation && [1,2].includes(value.exchange) ? value.exchange : 0,
       openingOrder:openingOrder.length === opening.length && new Set(openingOrder).size === opening.length &&
         openingOrder.every((index) => Number.isInteger(index) && index >= 0 && index < opening.length) ? [...openingOrder] : opening.map((_,i) => i),
       branch:opening.includes(value.branch) ? value.branch : "",
       visualTarget:item.visual?.keys.includes(value.visualTarget) ? value.visualTarget : "",
       ...(practice()?.config(item) ? { practice:practice().sanitize(item,value.practice) } : {}),
+      ...(learn.hasAudio(item) && !practice()?.config(item) ? { audioStatus:{
+        heard:!replaced && value.audioStatus?.heard === true,failed:!replaced && value.audioStatus?.failed === true
+      } } : {}),
       labelArmed:value.labelArmed === true,
-      aid:["hint","explanation"].includes(value.aid) ? value.aid : null,
-      panels:[...new Set(list(value.panels).filter((panel) => ["hint","explanation","transcript"].includes(panel)))],
-      result:answered ? { outcome:value.result.outcome, value:text(value.result.value,320) } : null,
+      aid:!replaced && ["hint","explanation"].includes(value.aid) ? value.aid : null,
+      panels:replaced ? [] : [...new Set(list(value.panels).filter((panel) => ["hint","explanation","transcript"].includes(panel)))],
+      result:answered ? { outcome:value.result.outcome, value:text(value.result.value,320),
+        ...(value.result.interpretation ? {interpretation:sanitizeInterpretation(value.result.interpretation)} : {}) } : null,
+      followup:isRecord(value.followup) && ids[value.followup.position] === value.followup.id &&
+        Object.hasOwn(learn.signals,value.followup.signal) ? { position:value.followup.position,id:value.followup.id,signal:value.followup.signal } : null,
       startedAt:stamp(value.startedAt) || new Date().toISOString(), seconds:number(value.seconds) };
   }
   function missionKey({ kind, title, ids, episodeId }) {
@@ -100,7 +126,7 @@
   function migrate(input) {
     const next = fresh();
     if (!isRecord(input)) return next;
-    const legacy = ![3,4,schema].includes(input.version);
+    const legacy = ![3,4,5,schema].includes(input.version);
     next.createdAt = stamp(input.createdAt) || next.createdAt;
     next.updatedAt = stamp(input.updatedAt);
     next.xp = number(input.xp);
@@ -133,6 +159,11 @@
     }
     next.trainingDays = [...new Set(list(input.trainingDays).filter(isDate))].sort().slice(-366);
     next.history = list(input.history).slice(-600).map(sanitizeAnswer).filter(Boolean);
+    next.samples = list(input.samples).slice(-12).flatMap((entry) => {
+      const interpretation = sanitizeInterpretation(entry?.interpretation);
+      return interpretation && learn.bank.has(entry.id) && isDate(entry.day) ?
+        [{id:entry.id,day:entry.day,answer:text(entry.answer,320),interpretation}] : [];
+    });
     next.presented = list(input.presented).slice(-240).filter((id) => learn.bank.has(id));
     next.seen = [...new Set([...Object.keys(next.completed), ...list(input.seen).filter((id) => learn.bank.has(id)), ...next.history.map(({ id }) => id), ...next.presented])];
     next.sessions = list(input.sessions).slice(-120).filter((row) => isRecord(row) && isDate(row.day))
@@ -173,7 +204,7 @@
     const value = payload.progress ?? payload;
     if (!isRecord(value) || !Number.isSafeInteger(value.xp) || value.xp < 0 ||
       !isRecord(value.completed) || !isRecord(value.concepts) ||
-      (value.version !== undefined && ![1,2,3,4,schema].includes(value.version))) throw new Error("invalid backup");
+      (value.version !== undefined && ![1,2,3,4,5,schema].includes(value.version))) throw new Error("invalid backup");
     if (value.active && !checkpoint(value.active)) throw new Error("invalid checkpoint");
     if (value.diagnostic?.checkpoint && !checkpoint(value.diagnostic.checkpoint, true)) throw new Error("invalid checkpoint");
     return migrate(value);
@@ -222,26 +253,38 @@
     if (session.result) return session.result;
     const item = learn.bank.get(session.ids[session.index]);
     const assessment = practice()?.assess(item,session,value,learn);
-    const outcome = assessment?.outcome || learn.evaluate(item,value,session.aid);
-    const observed = assessment?.history.rated && assessment.history.facts.find(({concept,pass}) => pass === false && fieldSignals[concept]);
-    const signal = assessment?.technical ? null : observed ? fieldSignals[observed.concept] : learn.difficultySignal(item,value,outcome);
+    const interpreted = assessment ? assessment.interpretation : language?.interpret(item,value);
+    const failedEvaluation = interpreted && !["exact","equivalent","minor","off_task"].includes(interpreted.category);
+    const technical = assessment?.technical || (session.audioStatus?.failed && !session.audioStatus.heard && failedEvaluation);
+    const fallbackSucceeded = assessment?.outcome === "explained" && assessment.history.transcript;
+    const classification = technical && !fallbackSucceeded && language ? {category:"technical",confidence:"none"} : interpreted;
+    const outcome = assessment?.outcome || (technical ? "compare" : classification ? language.outcome(classification,session.aid) : learn.evaluate(item,value,session.aid));
+    const assessedFacts = assessment?.history.rated ? assessment.history.facts : !assessment ? classification?.facts : null;
+    const observed = assessedFacts?.find(({concept,pass}) => pass === false && fieldSignals[concept]);
+    const signal = technical ? null : observed ? fieldSignals[observed.concept] : classification?.code ?
+      language.signals[classification.code] : outcome === "compare" ? null : learn.difficultySignal(item,value,outcome);
+    const priorExplanations = classification?.code ? progress.history.filter((entry) => entry.interpretation?.code === classification.code) : [];
+    const interpretation = classification ? sanitizeInterpretation({
+      ...classification,method:priorExplanations.length % 2 ? "alternate" : "direct",
+      meaning:classification.understood ? (session.panels?.includes("transcript") ? "text" : session.audioStatus?.heard ? "audio" : "undetermined") : null
+    }) : undefined;
     const today = learn.day(date);
     const skill = progress.concepts[item.concept];
     const previousHelp = progress.history.findLast((entry) => {
       const previous = learn.bank.get(entry.id);
       return previous?.concept === item.concept && previous.universe !== item.universe && ["hinted","explained"].includes(entry.outcome);
     });
-    if (!assessment?.technical && learn.updateSkill(skill,item,outcome,value,date)) award(progress,"durable",today);
-    if (assessment?.history.rated) {
-      const facts = assessment.history.facts;
+    const transcriptOnly = session.audioStatus?.failed && session.panels?.includes("transcript") && item.concept === "listening";
+    if (!technical && !transcriptOnly && classification?.category !== "off_task" && learn.updateSkill(skill,item,outcome,value,date,signal)) award(progress,"durable",today);
+    if (assessedFacts?.length && !technical) {
+      const facts = assessedFacts;
       const auxiliarySkills = new Set(facts.filter(({concept,pass}) => concept !== item.concept && pass !== null).map(({concept}) => concept));
       for (const concept of auxiliarySkills) {
-        const passed = facts.filter((fact) => fact.concept === concept).every(({pass}) => pass);
-        const aided = session.aid || (assessment.history.slow || assessment.history.normal > 1 || assessment.history.relay > 1 ? "hint" : null);
+        const passed = facts.filter((fact) => fact.concept === concept && fact.pass !== null).every(({pass}) => pass);
+        const aided = session.aid || (assessment?.history.slow || assessment?.history.normal > 1 || assessment?.history.relay > 1 ? "hint" : null);
         const target = progress.concepts[concept];
-        learn.updateSkill(target,{ ...item,concept },passed ? (aided === "explanation" ? "explained" : aided ? "hinted" : "autonomous") : "incorrect",value,date);
         const reason = fieldSignals[concept];
-        if (!passed && reason) target.signals[reason] = (target.signals[reason] || 0) + 1;
+        learn.updateSkill(target,{ ...item,concept },passed ? (aided === "explanation" ? "explained" : aided ? "hinted" : "autonomous") : "incorrect",value,date,passed ? null : reason);
       }
     }
     if (outcome === "autonomous") {
@@ -260,11 +303,15 @@
     if (!progress.trainingDays.includes(today)) progress.trainingDays.push(today);
     progress.trainingDays = progress.trainingDays.slice(-366);
     const entry = { id:item.id, outcome, day:today, signal,
-      ...(assessment ? { practice:assessment.history } : {}) };
+      ...(assessment ? { practice:assessment.history } : {}),...(interpretation ? {interpretation} : {}) };
     session.answers.push(entry);
     progress.history.push(entry);
     progress.history = progress.history.slice(-600);
-    session.result = { outcome, value:value ?? "" };
+    if (interpretation && value && item.contract?.open && !["exact","equivalent","technical"].includes(interpretation.category)) {
+      progress.samples.push({id:item.id,day:today,answer:text(value,320),interpretation});
+      progress.samples = progress.samples.slice(-12);
+    }
+    session.result = { outcome, value:value ?? "",...(interpretation ? {interpretation} : {}) };
     return session.result;
   }
   function activeTime(progress, session, last, now = Date.now()) {

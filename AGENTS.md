@@ -7,7 +7,7 @@
 - La compréhension est le moteur de l’autonomie.
 - Respecter l’expérience professionnelle de l’adulte. Éviter jugement, classement, sanction, pression à la régularité et fausse maîtrise.
 - Utiliser des scènes fictives pour étudier la langue. Consulter des références linguistiques quand elles sont nécessaires. Éviter les prescriptions de sécurité et les affirmations non confirmées sur le concours ADP.
-- Viser 500 situations originales, 1 000 variations cohérentes et 300 entrées de lexique. Compter séparément les situations et leurs variations. Documenter les volumes réellement disponibles.
+- La qualité pédagogique prime sur le volume. Compter à part originaux, variations, archivés et contenus ayant reçu une relecture individuelle. Désactiver une série artificielle même si le nombre d’exercices actifs baisse.
 
 ## Périmètre technique
 
@@ -29,7 +29,7 @@
 - Distinguer réponses autonomes, avec indice, avec explication, incorrectes, inconnues et formulations libres à comparer. Exiger des preuves variées et différées pour une maîtrise confirmée. Garder les XP séparés de la maîtrise.
 - Écrire la réponse et son checkpoint ensemble. Vérifier la reprise au même endroit, avec saisie, aides, état de correction et aucun double comptage. Le partage d’un bilan est volontaire et local.
 - Le checkpoint conserve la relance de dialogue et l’association visuelle. Garder la compatibilité des exports v2 et v3. Les branches, les préférences et la différenciation autonome/assistée doivent rester reproductibles après réouverture.
-- Garder la compatibilité des exports v1 à v5. Les réglages de sauvegarde proposent l’export et l’import confirmé. N’ajouter aucune action d’effacement de la progression.
+- Garder la compatibilité des exports v1 à v6. Les réglages de sauvegarde proposent l’export et l’import confirmé. N’ajouter aucune action d’effacement de la progression.
 - Conserver les choix de faits, les associations distinctes, la saisie, les aides et l’auto-évaluation au même point de reprise. Une coupure réseau ou une voix absente ne constitue pas un échec pédagogique.
 
 ## Pédagogie
@@ -50,13 +50,19 @@
 - Distinguer compréhension d’un message, restitution française, expression anglaise et auto-évaluation orale. Un message, un interlocuteur et une vitesse ne constituent pas trois situations. Réserver la validation automatique d’une réponse libre aux équivalences contrôlées.
 - Évaluer symptôme, zone, latéralité et association séparément. Prévoir des symptômes généraux et des localisations non précisées. Proscrire les diagnostics déduits.
 - Garder distincts `listening-content.js`, `body-content.js` et `field-practice.js`. Lorsqu’une famille de messages est indexée par position, ajouter en fin de groupe pour préserver les identifiants.
+- Fixer explicitement l’action, l’intention, la compétence, la consigne, les références et l’explication de chaque activité. En dictée, lire seulement la transcription attendue. Une réponse naturelle hors consigne reçoit une explication distincte de l’erreur linguistique.
+- Préserver négation, destinataire, quantité, unité, côté et incertitude. Reconnaître des équivalences contrôlées. Utiliser une comparaison ou une auto-évaluation en cas de formulation libre incertaine.
+- Distinguer réponses correctes, erreurs observées et interprétations incertaines dans le bilan. Proposer des micro-activités facultatives et des explications différentes lors de difficultés répétées. Garder les exemples de réponse en local avec partage explicite et désactivé par défaut.
+- Maintenir `language.js` indépendant de l’interface et les décisions éditoriales dans `review-content.js`. Désactiver les anciens identifiants sans supprimer l’historique. Adapter au plus une étape ultérieure d’une mission personnalisée selon les difficultés observées.
 
 ## Validation avant publication
 
 - Exécuter `npm test`.
+- Exécuter `npm run audit`. Tenir le registre par identifiant, séparer contrôle automatique et relecture pédagogique. Réserver le statut de relecture individuelle aux questions et variantes effectivement relues.
 - Vérifier l'accueil, une mission de chaque type, le score, la persistance après rechargement, l'export/import et l'absence d'erreur JavaScript bloquante.
 - Contrôler au minimum une largeur smartphone et une largeur bureau.
 - Pour une livraison majeure, exécuter `scripts/browser-qa.mjs` en Chromium et WebKit de 320 px à la largeur bureau. Vérifier le hors-ligne, le stockage et les transitions de version. Les téléphones physiques restent nécessaires pour le clavier natif, l’installation et la voix.
 - Exécuter aussi `scripts/field-qa.mjs` sur les dialogues, l’appui long et les deux gestes visuels. Ne pas traiter une simulation de pointeur ou de voix comme un test sur téléphone réel.
 - Exécuter `scripts/practice-qa.mjs` pour la compréhension, la restitution, les résultats partiels, la voix indisponible, le choix tactile, la reprise et la PWA. Examiner les captures des nouvelles vues, à 390 px, en plus de la matrice de neuf largeurs.
+- Exécuter `scripts/context-qa.mjs` et le corpus `tests/language-corpus.mjs`. Conserver notamment le cas du badge. Mesurer les verdicts, les acceptations erronées, les formulations acceptables laissées à comparer et le délai d’affichage.
 - Vérifier l'URL GitHub Pages après chaque publication significative.

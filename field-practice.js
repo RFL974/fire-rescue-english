@@ -3,6 +3,7 @@
   const { esc,en } = window.FRE_IMMERSIVE;
   const boards = window.FRE_BOARDS?.boards || {};
   const body = window.FRE_BODY;
+  const language = window.FRE_LANGUAGE;
   const cn = (value) => esc(String(value ?? ""));
   const button = (label,action,style = "secondary") => '<button class="' + style + '" type="button" data-action="' + action + '">' + label + "</button>";
   const text = (value,english) => english ? en(value) : esc(value);
@@ -169,7 +170,9 @@
     const heard = needsSound(item);
     const aid = transcript ? "explanation" : session.aid || (state.slow || state.heard > 1 || state.relay > 1 ? "hint" : null);
     const success = aid === "explanation" ? "explained" : aid === "hint" ? "hinted" : "autonomous";
-    const facts = [];
+    let interpretation = !factsMode ? language?.interpret(item,value) : undefined;
+    const semantic = Boolean(item.semantic && value && interpretation?.facts);
+    const facts = semantic ? [...interpretation.facts] : [];
     if (item.placement && value !== null) {
       for (const [index,target] of item.placement.targets.entries()) {
         const answer = state.selected[index];
@@ -187,7 +190,7 @@
         facts.push({ label:"Association · " + name,expected:zoneLabel(item,target.zone),actual:zoneLabel(item,zone),
           pass:answer === target.symptom && zone === target.zone,concept:"symptom-map" });
       }
-    } else if (item.brief && (factsMode || guided || mode === "free-en")) {
+    } else if (!semantic && item.brief && (factsMode || guided || mode === "free-en")) {
       for (const [index,unit] of item.brief.units.entries()) facts.push({
         label:unit.label,expected:unit.answer,actual:state.selected[index],
         pass:!factsMode || value === null ? null : state.selected[index] === unit.answer,concept:unit.concept
@@ -196,42 +199,61 @@
       facts.push({ label:"Sens du message",expected:item.answer,actual:value,pass:learn.evaluate(item,value,null) === "autonomous",english:item.brief.english,
         concept:item.brief.concept });
     }
-    let outcome = learn.evaluate(item,value,aid);
+    let outcome = interpretation ? language.outcome(interpretation,aid) : learn.evaluate(item,value,aid);
     if (value !== null && factsMode) outcome = facts.every(({pass}) => pass) ? success : facts.some(({pass}) => pass) ? "partial" : "incorrect";
-    if (guided && value !== null || heard && !actualHearing && !transcript) outcome = "compare";
+    if (guided && !semantic && value !== null || heard && !actualHearing && !transcript) outcome = "compare";
     if (heard && transcript && ["incorrect","unknown","partial"].includes(outcome) ||
         state.failed && !actualHearing && ["incorrect","unknown","partial"].includes(outcome)) outcome = "compare";
-    const attempted = value !== null && (factsMode || facts.some(({ pass }) => pass !== null));
+    const attempted = value !== null && (factsMode || facts.some(({ pass }) => pass !== null)) &&
+      !["uncertain","ambiguous"].includes(interpretation?.category);
+    if (factsMode && language) {
+      const missed = facts.find(({concept,pass}) => pass === false &&
+        ["brief-side","brief-negative","brief-number","brief-unit","brief-certainty"].includes(concept));
+      const codes = { "brief-side":"side","brief-negative":"negative","brief-number":"number","brief-unit":"unit","brief-certainty":"certainty" };
+      interpretation = {
+        category:({partial:"partial",incorrect:"wrong",compare:"uncertain",unknown:"empty"})[outcome] || "exact",
+        confidence:outcome === "partial" ? "partial" : outcome === "compare" ? "uncertain" : "certain",
+        code:missed ? codes[missed.concept] : null
+      };
+    }
     const history = {
       mode,normal:state.heard,slow:state.slow,relay:state.relay,transcript,failed:state.failed,
       hint:session.panels.includes("hint"),explanation:session.panels.includes("explanation"),
       rated:attempted && (!heard || actualHearing && !transcript),self:[...state.self],
-      facts:facts.map(({ concept,pass }) => ({ concept,pass }))
+      facts:facts.map(({ concept,pass,status }) => ({ concept,pass,...(status ? {status} : {}) }))
     };
-    return { outcome, facts, history, technical:heard && !actualHearing && state.failed };
+    return { outcome, facts, history, interpretation, technical:heard && !actualHearing && state.failed };
   }
   function correction(item,session,learn) {
     const { outcome,value } = session.result;
     const assessment = assess(item,session,outcome === "unknown" || !value ? null : value,learn);
-    const guided = item.brief?.mode === "free-fr";
+    const guided = item.brief?.mode === "free-fr" && (!item.semantic || outcome === "compare");
     const score = assessment.facts.filter(({pass}) => pass !== null);
     const passed = score.filter(({pass}) => pass).length;
     const compare = outcome === "compare";
-    const caption = score.length ? passed + " / " + score.length + " repères retrouvés" : guided ? "Compare les informations" : "Retour sur ta restitution";
-    return '<section class="feedback ' + (passed === score.length && !compare ? "good" : "learn") + '"><strong>' + esc(caption) + '</strong>' +
+    const success = ["autonomous","hinted","explained"].includes(outcome);
+    const denominator = item.semantic ? assessment.facts.length : score.length;
+    const caption = !value && !assessment.technical ? "Tu peux continuer" :
+      denominator && !guided ? passed + " / " + denominator + " repères retrouvés" : guided ? "Compare les informations" : "Retour sur ta restitution";
+    return '<section class="feedback ' + (success ? "good" : "learn") + '"><strong>' + esc(caption) + '</strong>' +
       (assessment.technical ? '<p>La voix n’était pas disponible. Cette étape ne mesure pas ton écoute.</p>' : session.panels.includes("transcript") || item.brief?.mode === "discover" ?
         '<p>Restitution avec le texte.</p>' : session.practice.slow ? '<p>Écoute ralentie.</p>' : session.practice.heard > 1 || session.practice.relay > 1 ? '<p>Restitution après plusieurs écoutes.</p>' : "") +
-      (guided ? '<p>Coche les faits que tu avais exprimés, même avec d’autres mots. C’est une auto-évaluation.</p>' :
+      (assessment.interpretation?.category === "contradiction" ? '<p>Un détail change le sens du message. Compare la formulation entendue au fait restitué.</p>' :
+      guided ? '<p>Coche les faits que tu avais exprimés, même avec d’autres mots. C’est une auto-évaluation.</p>' :
       compare && item.open ? '<p>Compare ta formulation aux références. D’autres réponses peuvent convenir.</p>' : "") +
       (item.open && value ? '<p><strong>Ta restitution</strong> ' + text(value,item.brief.english) + '</p>' : "") +
-      (assessment.facts.length ? '<ul class="fact-results">' + assessment.facts.map(({ label,expected,actual,pass,english },index) => '<li>' +
+      (assessment.facts.length ? '<ul class="fact-results">' + assessment.facts.map(({ label,expected,actual,pass,english,status },index) => '<li>' +
         (guided ? '<label><input type="checkbox" data-self="' + index + '"' + (session.practice.self.includes(index) ? " checked" : "") + '> ' : "") +
         '<strong>' + esc(label) + '</strong> ' + text(expected,english) +
-        (guided ? '</label>' : pass === null ? "" : '<small>' + (pass ? "Retrouvé" : "À reprendre" + (actual ? " · Ton choix : " + text(actual,english) : "")) + '</small>') + '</li>').join("") + '</ul>' : "") +
+        (guided ? '</label>' : pass === null && !status ? "" : '<small>' + (pass ? "Retrouvé" : status === "missing" ? "Non restitué" :
+          status === "uncertain" ? "À préciser" : status === "contradiction" ? "Contradiction" + (actual ? " · Ta réponse : " + text(actual,english) : "") :
+          "À reprendre" + (actual ? " · Ton choix : " + text(actual,english) : "")) + '</small>') + '</li>').join("") + '</ul>' : "") +
       (!item.placement && (item.open || !assessment.facts.length) ? '<p><strong>Référence</strong> ' +
         [item.answer,...item.alternatives].map((answer) => text(answer,item.brief.english)).join(" · ") + '</p>' : "") +
       (item.placement ? '<p>' + esc(boards[item.placement.board].note) + '</p>' + (score.length ? correctedMap(item,session.practice) : "") :
-        '<p>' + window.FRE_IMMERSIVE.mixed(item.explanation) + '</p>') + '</section>';
+        '<p>' + window.FRE_IMMERSIVE.mixed(item.explanation) + '</p>') +
+      (session.result.interpretation?.method === "alternate" && language?.details[session.result.interpretation?.code]?.[3] ?
+        '<p>' + window.FRE_IMMERSIVE.mixed(language.details[session.result.interpretation.code][3]) + '</p>' : "") + '</section>';
   }
   function setFact(item, session, index, value) {
     const group = item.placement?.targets || item.brief?.units;

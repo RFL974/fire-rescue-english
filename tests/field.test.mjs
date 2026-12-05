@@ -4,7 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 const browser = vm.createContext({ window:{} });
-for (const name of ["missions","pedagogy","variations","field-content","boards","expanded-bank","glossary","listening-content","body-content","learning","progress","immersive","field-practice","pronunciation"]) {
+for (const name of ["missions","pedagogy","variations","field-content","boards","expanded-bank","glossary","listening-content","body-content","language","review-content","learning","progress","immersive","field-practice","pronunciation"]) {
   vm.runInContext(await readFile(new URL("../" + name + ".js",import.meta.url),"utf8"),browser);
 }
 const { FRE_CONTENT:c,FRE_LEARNING:l,FRE_VARIATIONS:v,FRE_FIELD:f,FRE_BOARDS:b,FRE_PROGRESS:p,FRE_IMMERSIVE:i,FRE_PRONUNCIATION:pron } = browser.window;
@@ -75,7 +75,7 @@ test("les planches ont des repères valides et des côtés référencés selon l
   assert.ok(b.boards.back.zones.find(([id]) => id === "r-elbow")[3] > 160);
 });
 
-test("migration v3 vers v5, reprise des branches et repères, XP sans doublon", () => {
+test("migration v3 vers v6, reprise des branches et repères, XP sans doublon", () => {
   const data = p.fresh();
   data.version = 3;
   data.xp = 220;
@@ -87,7 +87,7 @@ test("migration v3 vers v5, reprise des branches et repères, XP sans doublon", 
   const ids = [...c.episodes.find(({id}) => id === "ATC-atelier").ids];
   data.active = { kind:"episode",title:"Atelier",ids,index:0,answers:[],exchange:2,openingOrder:[2,0,1],branch:"Say again your call sign.",draft:"Tower",order:[2,1,0] };
   const restored = p.parseBackup(JSON.stringify(data));
-  assert.equal(restored.version,5);
+  assert.equal(restored.version,6);
   assert.equal(restored.diagnostic.done,true);
   assert.equal(restored.diagnostic.legacyDone,false);
   assert.equal(restored.concepts.be.status,"mastered");
@@ -236,7 +236,7 @@ test("écoute autonome, répétition, voix indisponible et restitution libre ont
   assert.equal(practice.assess(l.bank.get("C4-ATC-04-free-en"),session,"I will wait here.",l).outcome,"compare");
 });
 
-test("le format 5 préserve le format 4 et les brouillons, associations et résultats détaillés", () => {
+test("le format 6 préserve le format 4 et les brouillons, associations et résultats détaillés", () => {
   const data = p.fresh();
   data.version = 4;
   const q = l.bank.get("C4-MAP-04");
@@ -247,7 +247,7 @@ test("le format 5 préserve le format 4 et les brouillons, associations et résu
   data.active = { kind:"episode",episodeId:"recette",title:"Recette",ids:[q.id,...baseIds],index:0,answers:[],panels:["transcript"],
     practice:{ ...practice.initial(),failed:true,selected:{0:"pain",1:"dizzy"},placed:{0:"unspecified",1:"general"},armed:1 } };
   const migrated = p.parseBackup(JSON.stringify(data));
-  assert.equal(migrated.version,5);
+  assert.equal(migrated.version,6);
   assert.equal(migrated.xp,220);
   assert.equal(migrated.diagnostic.done,true);
   assert.equal(migrated.active.practice.placed["1"],"general");

@@ -1,4 +1,4 @@
-# Fire Rescue English · 4.0.1
+# Fire Rescue English · 5.0.0
 
 [Application publique](https://rfl974.github.io/fire-rescue-english/)
 
@@ -13,7 +13,7 @@ Entraînement linguistique mobile dans des scènes fictives du secours aéroport
 Première prise de service propose 30 situations adaptatives, réparties en six séquences facultatives et reprenables. Les épisodes, missions quotidiennes, révisions et défis comportent dix situations. Le format « Commencer en 3 étapes » suggère une pause à la troisième étape d’une mission de dix.
 
 La mission choisie s’ouvre directement. Les autres missions commencées figurent dans « Missions en pause » à l’accueil, avec leur étape, leur saisie et leur correction conservées.
-Le format de sauvegarde 5 conserve ces missions et les résultats détaillés des nouveaux parcours. L’application accepte les sauvegardes précédentes. Une version plus ancienne affichée depuis le cache laisse la sauvegarde intacte.
+Le format de sauvegarde 6 conserve ces missions et les résultats détaillés des nouveaux parcours. L’application accepte les sauvegardes précédentes. Une version plus ancienne affichée depuis le cache laisse la sauvegarde intacte.
 
 La version 4.0 conserve le corpus précédent et propose deux entrées depuis l’accueil, **Écoute professionnelle** et **Anatomie interactive**. Les missions comportent dix étapes. L’écoute débute avec le sens général en français. Elle progresse vers des faits isolés, des restitutions libres et des échanges avec deux interlocuteurs. Une restitution libre en français s’appuie sur une grille d’auto-évaluation. En anglais, les références et alternatives prévues sont reconnues. Toute autre formulation reste ouverte à la comparaison.
 
@@ -22,6 +22,8 @@ Le chantier ajoute **191 situations à message original** (23 ATC, 24 PNT, 94 pa
 L’anatomie comprend **15 vues**, un référentiel de 92 termes ou locutions de localisation et de 64 symptômes ou expressions, 45 exercices de placement, 30 exercices de repérage et 12 nouveaux dialogues de localisation. Deux planches et huit situations complètent la reconnaissance du matériel. Restent à atteindre les cibles de 100 messages ATC, 100 PNT, 150 patients, 100 situations de localisation, 300 variantes de localisation et 30 dialogues anatomiques. Les objectifs de 50 messages de collègues, 80 termes anatomiques, 60 expressions de symptômes et 15 vues sont atteints par le corpus de ce chantier.
 
 Les variantes partagent la famille de leur fiche d’origine. Elles passent d’une production en situation à une vérification d’écoute, une restitution attribuée à une source ou une transmission complète. Le moteur limite la place de ces formes dérivées dans les missions mixtes.
+
+La version 5 privilégie la qualité des activités. La dictée ne lit que les mots à retranscrire. Les réponses sont évaluées en fonction de la consigne. Les corrections des règles contrôlées expliquent la différence observée, puis proposent un exemple court facultatif. Le partage peut inclure des exemples de réponses si l’apprenant coche l’option. [Voir la méthode d’audit, les résultats du corpus et les limites](AUDIT.md).
 
 ## Refonte mobile et interactions
 
@@ -48,7 +50,7 @@ Les variantes partagent la famille de leur fiche d’origine. Elles passent d’
 
 `learning.js` sélectionne et évalue les exercices. Les échéances utilisent J+1, J+3, J+7, J+14 et J+30. La maîtrise confirmée demande au moins trois familles, deux contextes et modes différents, ainsi qu’un nouveau succès autonome au moins trois jours après le premier, avec deux réussites autonomes consécutives. Les exercices fondamentaux exigent une réponse construite. Pour l’écoute, la restitution structurée évalue la compréhension indépendamment de l’expression.
 
-`progress.js` migre les sauvegardes vers le format 5 avec la clé historique. Il enregistre ensemble le point de reprise, la réponse et les XP. Le bilan en texte est volontaire et distinct de l’export JSON complet. Le temps affiché est une estimation plafonnée à 45 secondes entre interactions. L’import demande une confirmation avant de remplacer la sauvegarde locale. Les réglages proposent l’export et l’import.
+`progress.js` migre les sauvegardes vers le format 6 avec la clé historique. Il enregistre ensemble le point de reprise, la réponse et les XP. Les étapes déjà évaluées restent dans l’historique. Une étape inachevée désactivée peut être remplacée avec sa saisie antérieure conservée. Le bilan en texte est volontaire et distinct de l’export JSON complet. Le temps affiché est une estimation plafonnée à 45 secondes entre interactions. L’import demande une confirmation avant de remplacer la sauvegarde locale.
 
 `audio.js` utilise les voix anglaises du navigateur. Les appareils sans synthèse vocale utilisable peuvent poursuivre avec transcription et indication d’aide. La disponibilité des voix locales hors ligne dépend de l’appareil.
 
@@ -62,8 +64,8 @@ Les variantes partagent la famille de leur fiche d’origine. Elles passent d’
 
 ## Vérifier et publier
 
-1. Lancer `npm test`. La CI exécute ces contrôles sur chaque envoi et PR, puis déploie les fichiers statiques de `main` sur GitHub Pages.
-2. Servir le répertoire avec `python3 -m http.server 4187`. Exécuter `node scripts/browser-qa.mjs`, `node scripts/field-qa.mjs` et `node scripts/practice-qa.mjs` avec Playwright, Chromium et WebKit installés pour les tests locaux. `FRE_PLAYWRIGHT` permet d’indiquer un module installé à part, `FRE_URL` l’URL, et `FRE_SCREENSHOTS` le dossier des captures.
+1. Lancer `npm test` et `npm run audit`. La CI exécute ces contrôles sur chaque envoi et PR, puis déploie les fichiers statiques de `main` sur GitHub Pages.
+2. Servir le répertoire avec `python3 -m http.server 4187`. Exécuter `node scripts/browser-qa.mjs`, `node scripts/field-qa.mjs`, `node scripts/practice-qa.mjs` et `node scripts/context-qa.mjs` avec Playwright, Chromium et WebKit installés pour les tests locaux. `FRE_PLAYWRIGHT` permet d’indiquer un module installé à part, `FRE_URL` l’URL, et `FRE_SCREENSHOTS` le dossier des captures.
 3. Conserver le même numéro de version dans `package.json`, `index.html`, `sw.js` et l’écran Réglages pour chaque nouvelle publication. Le cache PWA et le stockage pédagogique restent indépendants.
 4. Vérifier le site public. Sur iPhone et Android physiques, vérifier l’interruption réelle par un appel, le verrouillage, les transitions audio entre applications, les voix disponibles en mode avion, le clavier natif, le glisser-déposer et l’installation à l’écran d’accueil.
 

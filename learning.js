@@ -1,10 +1,18 @@
 (function () {
   "use strict";
   const content = window.FRE_CONTENT;
-  const all = [...content.original, ...window.FRE_VARIATIONS].map((item) => ({
-    difficulty: 1, family: item.id, alternatives: [], ...item
-  }));
+  const language = window.FRE_LANGUAGE;
+  const all = [...content.original, ...window.FRE_VARIATIONS].map((raw) => {
+    const item = { difficulty:1,family:raw.id,alternatives:[],...raw };
+    const load = Math.max(item.audio?.split(/\s+/).length || 0,item.answer.split(/\s+/).length);
+    if (item.brief?.relay || (item.brief?.units.length >= 4 && ["units","free-fr"].includes(item.brief.mode))) item.difficulty = Math.max(2,item.difficulty);
+    if (item.type === "dictation" && load > 14) item.difficulty = Math.max(2,item.difficulty);
+    if (language) item.contract = language.contract(item);
+    return item;
+  });
   const bank = new Map(all.map((item) => [item.id, item]));
+  const offer = all.filter((item) => !item.retired);
+  const hasAudio = (item) => Boolean(content.audioTypes.includes(item.type) || item.conversation || item.visual?.sound || item.placement?.sound);
   const fieldSkills = new Set(content.concepts.filter((skill) => skill.fieldPractice).map(({id}) => id));
   const intervals = [1, 3, 7, 14, 30];
   const labels = {
@@ -21,7 +29,8 @@
     verb:"Forme du verbe", literal:"Traduction à comparer", lexical:"Vocabulaire à distinguer",
     listening:"Écoute à refaire", help:"Recours répété aux aides", place:"Localisation", side:"Latéralité",
     number:"Nombre entendu", unit:"Unité de mesure", time:"Horaire ou chronologie", negative:"Négation",
-    certainty:"Certitude de l’information", symptom:"Symptôme exprimé", association:"Association du symptôme et de la zone"
+    certainty:"Certitude de l’information", symptom:"Symptôme exprimé", association:"Association du symptôme et de la zone",
+    instruction:"Distinction entre dictée et dialogue", spelling:"Précision orthographique", transcription:"Transcription mot à mot"
   };
   const normalize = (value) => String(value).normalize("NFKC").toLowerCase().replace(/[’‘]/g, "'")
     .replace(/\b(can't|won't|shan't)\b/g, (word) => ({ "can't":"can not", "won't":"will not", "shan't":"shall not" })[word])
@@ -30,6 +39,7 @@
     .replace(/\b(you|we|they)'re\b/g, "$1 are").replace(/\bi'm\b/g, "i am").replace(/\bit's\b/g, "it is")
     .replace(/[.,!?;«»“”"()]/g, "").replace(/\s+/g, " ").trim();
   function evaluate(item, value, aid) {
+    if (language) return language.outcome(language.interpret(item,value),aid);
     if (value === null) return "unknown";
     if ([item.answer, ...(item.alternatives || [])].some((reference) => normalize(reference) === normalize(value))) {
       return aid === "explanation" ? "explained" : aid === "hint" ? "hinted" : "autonomous";
@@ -52,6 +62,33 @@
     if (["match","vocabulary"].includes(item.type) || item.concept === "vocabulary") return "lexical";
     return item.concept === "order" ? "order" : null;
   }
+  function replacementFor(item,excluded) {
+    if (!item.retired) return item;
+    const base = bank.get(item.family);
+    return base && !base.retired && !excluded.has(base.id) ? base :
+      offer.find((candidate) => candidate.universe === item.universe && candidate.concept === item.concept && !excluded.has(candidate.id)) ||
+      offer.find((candidate) => candidate.universe === item.universe && !excluded.has(candidate.id));
+  }
+  function reviseMission(progress,session,signal) {
+    if (!signal || session.followup || !["daily","short","review"].includes(session.kind) || session.index > session.ids.length-3) return;
+    const current = bank.get(session.ids[session.index]);
+    const currentHistory = progress.history.at(-1);
+    if (currentHistory?.signal !== signal || !["partial","incorrect"].includes(currentHistory.outcome)) return;
+    const prior = progress.history.slice(-14,-1).find((entry) => entry.signal === signal && bank.get(entry.id)?.family !== current.family);
+    if (!prior) return;
+    const broad = { verb:"did", auxiliary:"questions",order:"order",side:"brief-side",negative:"brief-negative",number:"brief-number",
+      place:"brief-place",unit:"brief-unit",certainty:"brief-certainty",literal:"be" };
+    const target = ["verb","auxiliary","order"].includes(signal) ? current.concept : broad[signal];
+    if (!target) return;
+    const families = new Set(session.ids.map((id) => bank.get(id)?.family));
+    const seen = new Set(progress.seen);
+    const candidate = offer.find((item) => !families.has(item.family) && !seen.has(item.id) && item.difficulty <= current.difficulty &&
+      (item.concept === target || (["units","relay"].includes(item.brief?.mode) && item.brief.units.some(({concept}) => concept === target))));
+    if (!candidate) return;
+    const position = session.index + 2;
+    session.ids[position] = candidate.id;
+    session.followup = { position,id:candidate.id,signal };
+  }
   function day(date = new Date()) {
     const pad = (value) => String(value).padStart(2, "0");
     return [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join("-");
@@ -68,7 +105,8 @@
     return { status:"unseen", correct:0, wrong:0, streak:0, contexts:[], assisted:0, unknown:0, compared:0,
       evidence:[], firstAutonomous:null, nextReview:null, lastSeen:null, stage:0, signals:{}, legacy:false };
   }
-  function updateSkill(skill, item, outcome, value, date) {
+  function updateSkill(skill, item, outcome, value, date, detected) {
+    if (outcome === "compare") { skill.compared += 1; return false; }
     const today = day(date);
     const autonomous = outcome === "autonomous";
     const wasDue = Boolean(skill.nextReview && today >= skill.nextReview);
@@ -89,14 +127,14 @@
     } else {
       if (outcome === "incorrect") skill.wrong += 1;
       else if (outcome === "unknown") skill.unknown += 1;
-      else if (outcome === "compare" || outcome === "partial") skill.compared += 1;
+      else if (outcome === "partial") skill.compared += 1;
       else skill.assisted += 1;
       if (outcome !== "compare") {
         skill.streak = 0;
         if (fragile) skill.stage = 0;
       }
       if (skill.assisted >= 2 && skill.assisted > skill.correct) skill.signals.help = skill.assisted;
-      const signal = difficultySignal(item, value, outcome);
+      const signal = detected === undefined ? difficultySignal(item, value, outcome) : detected;
       if (signal) skill.signals[signal] = (skill.signals[signal] || 0) + 1;
     }
     const evidence = skill.evidence;
@@ -154,7 +192,7 @@
     };
     const plan = beginner ? ["new","review","consolidate","new","review","consolidate","surprise","new","consolidate","review"]
       : ["new","review","new","consolidate","review","new","surprise","consolidate","review","new"];
-    const available = all.filter((item) => (!universe || item.universe === universe) && !exclude.includes(item.id))
+    const available = offer.filter((item) => (!universe || item.universe === universe) && !exclude.includes(item.id))
       .filter((item) => !focus || focus(item))
       .filter((item) => !beginner || item.difficulty < 3 || (!item.variant && !item.conversation))
       .filter((item) => audio || !content.audioTypes.includes(item.type) && !item.placement?.sound);
@@ -195,6 +233,6 @@
   }
   window.FRE_LEARNING = {
     all, bank, labels, distinctions, signals, day, evaluate, difficultySignal, diagnosticNext, select, shuffle,
-    newSkill, updateSkill, intervals
+    newSkill, updateSkill, intervals, replacementFor, reviseMission, hasAudio
   };
 }());

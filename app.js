@@ -8,6 +8,8 @@
   const immersive = window.FRE_IMMERSIVE;
   const practice = window.FRE_PRACTICE;
   const listening = window.FRE_LISTENING;
+  const language = window.FRE_LANGUAGE;
+  const revision = window.FRE_REVIEW;
   const store = progressModel.createStore(() => localStorage);
   const view = document.getElementById("view");
   const toast = document.getElementById("toast");
@@ -24,6 +26,7 @@
   let toastTimer;
   let pronunciation;
   let playback = 0;
+  let includeExamples = false;
   const data = () => store.data;
   const current = () => learn.bank.get(session.ids[session.index]);
   const safe = (value) => String(value ?? "").replace(/[&<>"']/g, (char) =>
@@ -147,6 +150,14 @@
     symptomsEn:["Localisation en anglais","Lis le récit et associe les étiquettes anglaises.",(item) => item.placement?.language === "en"],
     anatomyDialogue:["Préciser une localisation","Pose une relance, puis restitue le détail.",(item) => item.anatomyDialogue]
   };
+  function exerciseTitle(item) {
+    if (item.brief && item.brief.mode !== "discover") return ({
+      atc:"Message de la tour",pnt:"Message de l’équipage",patient:"Paroles d’un passager",
+      ground:"Message au sol",station:"Message à la caserne",airport:"Message au terminal",aircraft:"Observation près de l’aéronef"
+    })[item.channel] || "Message à restituer";
+    if (item.placement?.sound) return "Écouter et localiser";
+    return item.title;
+  }
   function practiceRow(id,title,description) {
     const saved = savedMission("episode:practice-" + id);
     return '<button class="mission-row compact-row" type="button" data-practice="' + safe(id) + '"><span><strong>' + safe(title) +
@@ -222,7 +233,7 @@
         '<button class="mission-row compact-row" data-episode="' + item.id + '" type="button"><span><strong>' + safe(item.title) + '</strong><small>' +
         safe(item.description) + '</small></span><span class="mission-xp">' + episodeStatus(item) + '</span></button>').join("") + "</div>" +
       (world ? '<h2 class="spaced-heading">Choisir une situation de départ</h2><p>Chaque choix ouvre une mission de dix étapes dans cet univers.</p><div class="mission-list">' + exercises.map((item) =>
-        '<button class="mission-row compact-row" data-start="' + item.id + '" type="button"><span><strong>' + safe(item.title) + '</strong><small>' +
+        '<button class="mission-row compact-row" data-start="' + item.id + '" type="button"><span><strong>' + safe(exerciseTitle(item)) + '</strong><small>' +
         safe(content.mechanics[item.type]) + '</small></span><span class="mission-xp">' + (savedMission(progressModel.missionKey({ kind:"single",ids:[item.id] })) ?
           "À reprendre" : data().seen.includes(item.id) ? "Déjà vue" : "À découvrir") + '</span></button>').join("") + "</div>" :
         '<section class="settings-card"><h2>' + content.futureUniverse.name + '</h2><p>Les exercices dédiés et les examens blancs seront proposés quand les modalités officielles seront confirmées.</p></section>') +
@@ -254,6 +265,8 @@
     session.visualTarget = "";
     session.labelArmed = false;
     session.practice = practice.config(item) ? practice.initial() : null;
+    session.audioStatus = learn.hasAudio(item) && !session.practice ? { heard:false,failed:false } : null;
+    session.recovered = null;
     if (item.conversation && data().prefs.transcripts) { session.aid = "explanation"; session.panels.push("transcript"); }
     session.result = null;
     data().resumeOnLaunch = session.kind === "diagnostic" ? "diagnostic" : "mission";
@@ -295,14 +308,18 @@
     const diagnostic = session.kind === "diagnostic";
     const count = diagnostic ? content.slots.length : session.ids.length;
     const stage = diagnostic ? ["Arrivée et présentation","Organisation de la garde","En route vers l’aéroport","Échanges avec l’équipe","Compte rendu","Fin de prise de service"][Math.floor(session.index / 5)] : worlds.get(item.universe).name;
-    render("mission", '<section class="mission-shell"><div class="mission-meta"><span>' + safe(session.title) +
+    const first = session.kind === "single" ? learn.bank.get(session.ids[0]) : null;
+    const missionTitle = first ? worlds.get(first.universe).name + " · " + exerciseTitle(first) : session.title;
+    render("mission", '<section class="mission-shell"><div class="mission-meta"><span>' + safe(missionTitle) +
       '</span><span aria-label="Étape ' + (session.index + 1) + ' sur ' + count + '">' + (session.index + 1) + "/" + count +
       '</span></div><progress class="step-meter" max="' + count + '" value="' + (session.index + 1) + '" aria-label="Avancement"></progress>' +
       '<article class="exercise-card stage-card' + (item.visual ? " visual-stage" : item.conversation ? " dialogue-stage" : "") + '"><p class="eyebrow">' +
-      safe(item.visual || item.conversation ? content.mechanics[item.type] : stage + " · " + content.mechanics[item.type]) + '</p><h1>' + safe(item.title) +
+      safe(item.visual || item.conversation ? content.mechanics[item.type] : stage + " · " + content.mechanics[item.type]) + '</p><h1>' + safe(exerciseTitle(item)) +
       '</h1>' + (item.conversation || practice.config(item) && item.brief?.mode !== "respond" ? "" :
       '<div class="situation">' + immersive.mixed(item.situation) + '</div>') + (item.conversation ? "" :
       '<p class="question" id="question">' + (item.prompt.startsWith("___") ? immersive.en(item.prompt) : immersive.mixed(item.prompt)) + '</p>') +
+      (session.recovered ? '<details class="own-voice"><summary>Cette situation a été remplacée</summary>' +
+        (session.recovered.draft ? '<p>Ta saisie précédente : ' + safe(session.recovered.draft) + '</p>' : '') + '</details>' : '') +
       (item.atlas ? '<details class="own-voice"><summary>Consulter les silhouettes</summary>' + atlasMarkup() + '</details>' : "") +
       '<div id="interaction">' + interaction(item) + '</div><div id="aid-zone">' + helpMarkup(item) + '</div>' +
       '<div id="feedback-zone" aria-live="polite">' + feedback(item) + '</div></article>' +
@@ -321,7 +338,8 @@
         '>Valider la phrase</button>' + (!session.result ? button("Recommencer","clear-build","ghost") : "") + '</div>';
     }
     const audioOptions = content.audioTypes.includes(item.type) ? '<div class="audio-controls">' +
-      button("Écouter","speak") + button("Écouter au ralenti","slow","ghost") + '</div>' : "";
+      button("Écouter","speak") + button("Écouter au ralenti","slow","ghost") +
+      (!session.result && !session.panels.includes("transcript") ? button("Afficher la transcription","transcript","ghost") : "") + '</div>' : "";
     if (content.written.includes(item.type) || item.open) {
       return audioOptions + '<form id="answer-form"><label for="draft">Ta réponse</label><textarea rows="2" maxlength="320" id="draft" autocomplete="off" autocapitalize="off" spellcheck="false"' +
         disabled + '>' + safe(session.draft) + '</textarea><button class="primary" type="submit"' + disabled + '>Valider ma réponse</button></form>';
@@ -379,15 +397,16 @@
     tick();
     save();
     document.getElementById("aid-zone").innerHTML = helpMarkup(current());
-    if (kind === "transcript" && (current().conversation || current().visual || practice.config(current()))) {
+    if (kind === "transcript" && (current().conversation || current().visual || current().type === "dictation" || practice.config(current()))) {
       refreshInteraction();
       view.querySelector('#interaction [data-action="speak"]')?.focus({preventScroll:true});
     }
   }
   function feedback(item) {
     if (!session.result) return "";
-    if (practice.config(item)) return practice.correction(item,session,learn) + nextButtons();
+    if (practice.config(item)) return practice.correction(item,session,learn) + remediationMarkup() + nextButtons();
     const { outcome,value } = session.result;
+    if (session.result.interpretation) return interpretedFeedback(item) + remediationMarkup() + nextButtons();
     const success = ["autonomous","hinted","explained"].includes(outcome);
     const guide = content.guides[item.concept];
     const anotherAngle = guide && !success && data().concepts[item.concept].wrong + data().concepts[item.concept].unknown >= 2;
@@ -400,6 +419,69 @@
       '<p>' + immersive.mixed(item.explanation) + '</p><p><strong>Référence</strong> ' + reference + '</p>' + audioReview +
       (anotherAngle ? '<p><strong>Un autre angle</strong> ' + immersive.mixed(guide[1]) + '</p>' : "") + '</div>' +
       nextButtons();
+  }
+  function highlighted(value,part) {
+    const i = part ? value.toLowerCase().indexOf(part.toLowerCase()) : -1;
+    if (i < 0) return immersive.en(value);
+    return '<span lang="en">' + safe(value.slice(0,i)) + '<mark>' + safe(value.slice(i,i+part.length)) + '</mark>' + safe(value.slice(i+part.length)) + '</span>';
+  }
+  function interpretedFeedback(item) {
+    const { outcome,value,interpretation } = session.result;
+    const analysis = language.interpret(item,value);
+    const { category,code,method } = interpretation;
+    const success = ["autonomous","hinted","explained"].includes(outcome);
+    const advice = code && language.details[code];
+    const guided = ["uncertain","ambiguous"].includes(category);
+    const explain = advice?.[method === "alternate" && advice[3] ? 3 : 2];
+    const deeper = advice?.[method === "alternate" ? 2 : 3];
+    const reference = [item.answer,...item.alternatives].slice(0,4);
+    const french = item.type === "enfr";
+    const present = (value) => french ? safe(value) : immersive.isEnglish(value) || item.contract.open && item.type !== "gap" ? immersive.en(value) : safe(value);
+    const chosen = ["grammar","minor"].includes(category) ? highlighted(value,analysis.from) : present(value);
+    const expected = category === "grammar" ? highlighted(item.answer,analysis.to) : reference.map(present).join(" · ");
+    const facts = analysis.facts?.length ? '<ul class="fact-results">' + analysis.facts.map(({ label,expected,status,actual }) => '<li><strong>' +
+      safe(label) + '</strong> ' + safe(expected) + '<small>' + (status === "match" ? "Retrouvé" : status === "missing" ? "Non restitué" :
+        status === "contradiction" ? "Contradiction" + (actual ? " · Ta réponse : " + safe(actual) : "") : "À préciser") + '</small></li>').join("") + '</ul>' : "";
+    return '<section class="feedback contextual-feedback ' + (success ? "good" : "learn") + '"><strong>' +
+      safe(success ? outcomeLabels[outcome] : language.categories[category]) + '</strong>' +
+      (success && ["equivalent","minor"].includes(category) ? '<p>' + safe(language.categories[category]) + '</p>' : '') +
+      (category === "off_task" ? '<p>Ta réponse est correcte en anglais. Tu as bien compris la question et tu y as répondu naturellement.</p>' :
+        advice && category === "grammar" ? '<p>' + safe(advice[0]) + '</p>' : '') +
+      (advice && ["off_task","grammar","minor","wrong","incomplete"].includes(category) ? '<p>' + safe(advice[1]) + '</p>' : "") +
+      (guided ? '<p>Cette formulation reste à vérifier. Compare-la aux informations de la référence.</p>' : "") +
+      (category === "technical" ? '<p>La voix était indisponible. Cette étape ne mesure pas ton écoute.</p>' : "") +
+      (value && (!success || category === "minor") ? '<p class="answer-comparison answer-attempt"><strong>Ta réponse</strong> ' + chosen + '</p>' : "") +
+      '<p class="answer-comparison"><strong>' + (item.type === "dictation" ? "Transcription attendue" : "Référence") + '</strong> ' + expected + '</p>' + facts +
+      '<p>' + immersive.mixed(explain || item.explanation) + '</p>' +
+      (content.audioTypes.includes(item.type) && item.type !== "dictation" ? '<p><strong>Transcription</strong> ' + immersive.en(item.audio) + '</p>' : "") +
+      (deeper ? '<details class="own-voice"><summary>Approfondir</summary><p>' + immersive.mixed(deeper) + '</p></details>' : "") +
+      '</section>';
+  }
+  function remediationMarkup() {
+    const interpreted = session.result?.interpretation;
+    const task = revision.remediation(interpreted?.code);
+    if (!task || !["grammar","off_task","contradiction","wrong","partial","incomplete"].includes(interpreted.category)) return "";
+    if (interpreted.remediation) return '<div class="section-mini"><strong>' +
+      (interpreted.remediation === "success" ? "Repère réutilisé" : "Repère à reprendre") + '</strong><p>' + immersive.mixed(task.explanation) + '</p></div>';
+    const reverse = current().id.codePointAt(current().id.length-1) % 2;
+    const order = reverse ? [1,0] : [0,1];
+    return '<details class="own-voice section-mini"><summary>Essayer un exemple court</summary><p>' + immersive.mixed(task.question) + '</p><div class="button-row">' +
+      order.map((index) => '<button class="secondary" type="button" data-remediate="' + index + '">' +
+        (immersive.isEnglish(task.choices[index]) ? immersive.en(task.choices[index]) : safe(task.choices[index])) + '</button>').join("") + '</div></details>';
+  }
+  function completeRemediation(index) {
+    const result = session?.result?.interpretation;
+    if (!result || result.remediation || !revision.remediation(result.code) || ![0,1].includes(index)) return;
+    const response = index === 0 ? "success" : "review";
+    result.remediation = response;
+    const answer = session.answers.at(-1)?.interpretation;
+    if (answer) answer.remediation = response;
+    const previous = data().history.findLast((entry) => entry.id === current().id && entry.interpretation);
+    if (previous) previous.interpretation.remediation = response;
+    tick(); save();
+    const zone = view.querySelector("#feedback-zone");
+    zone.innerHTML = feedback(current());
+    zone.querySelector('[data-action="next"]')?.focus({preventScroll:true});
   }
   function nextButtons() {
     return '<div class="button-row">' + button(session.index + 1 === (session.kind === "diagnostic" ? content.slots.length : session.ids.length) ? "Terminer" : "Continuer","next","primary") +
@@ -441,6 +523,7 @@
     stopPlayback();
     tick();
     progressModel.record(data(),session,value);
+    learn.reviseMission(data(),session,data().history.at(-1)?.signal);
     save();
     document.getElementById("interaction").innerHTML = interaction(item);
     document.getElementById("aid-zone").innerHTML = "";
@@ -499,7 +582,10 @@
       practiceReport().map((line) => "<li>" + safe(line) + "</li>").join("") + '</ul></section>' +
       '<section class="settings-card"><h2>Mes objectifs</h2><p>' + thisWeek + ' jour(s) d’entraînement sur les 7 derniers jours · objectif personnel ' +
       p.prefs.weeklyGoal + '. ' + reviews.length + ' notion(s) à revoir.</p><p>Sur les réponses enregistrées dans cette version : ' + autonomous +
-      ' autonomes, ' + assisted + ' assistées.</p><div class="button-row">' + button("Partager mon bilan","share","primary") +
+      ' autonomes, ' + assisted + ' assistées.</p><ul class="interpretation-report">' +
+      interpretationReport().map((line) => "<li>" + safe(line) + "</li>").join("") + '</ul>' +
+      (p.samples.length ? '<label class="share-examples"><input id="share-examples" type="checkbox"> Joindre jusqu’à 12 exemples de réponses récentes</label>' : '') +
+      '<div class="button-row">' + button("Partager mon bilan","share","primary") +
       button("Réviser","review") + '</div></section>' +
       '<h2 class="spaced-heading">Qualifications virtuelles</h2><div class="mastery-grid">' + Object.entries(learn.distinctions).map(([id,[label,criteria]]) =>
         '<article class="mastery-row"><strong>' + label + '</strong><p>' + criteria + '</p><span class="status-badge ' +
@@ -535,7 +621,7 @@
       '<div class="button-row">' + button("Exporter la sauvegarde","export") + '</div><label class="spaced-heading" for="import-file">Importer une sauvegarde JSON</label>' +
       '<input id="import-file" type="file" accept="application/json,.json"></section><section class="settings-card"><h2>Installation et hors ligne</h2>' +
       '<p>Depuis Safari sur iPhone, ouvre Partager puis Sur l’écran d’accueil. Sur Android, utilise le menu de Chrome. Après mise en cache, les exercices écrits restent accessibles hors ligne.</p>' +
-      '<p class="app-note">Version <span id="app-version">4.0.1</span></p></section>');
+      '<p class="app-note">Version <span id="app-version">5.0.0</span></p></section>');
   }
   function lexicon() {
     render("missions", '<h1>Lexique</h1><p>' + content.lexicon.length + ' mots et expressions en contexte. Tu peux écouter leur prononciation.</p>' +
@@ -571,6 +657,21 @@
       say(store.notice ? "Sauvegarde ouverte pour cette session." : "Progression restaurée.");
     } catch { say("Ce fichier n’est pas une sauvegarde Fire Rescue English valide."); }
   }
+  function interpretationReport() {
+    const judged = data().history.filter((entry) => entry.interpretation);
+    const total = (categories) => judged.filter(({interpretation}) => categories.includes(interpretation.category)).length;
+    const samples = judged.filter((x) => x.interpretation.remediation);
+    const verified = (isRelevant) => judged.filter(({id,outcome}) => outcome === "autonomous" && isRelevant(learn.bank.get(id))).length;
+    return judged.length ? [
+      verified((item) => ["listen","board","placement"].includes(item.type) ||
+        item.brief && !["free-en","respond"].includes(item.brief.mode)) + " réponses autonomes en compréhension ou repérage",
+      verified((item) => ["build","correct","fren","transform"].includes(item.type) ||
+        item.conversation?.written || item.brief?.mode === "free-en") + " réponses autonomes en construction ou expression",
+      total(["off_task"]) + " réponses conversationnelles reconnues dans une autre consigne",
+      total(["ambiguous","uncertain"]) + " réponses à comparer ou clarifier",
+      samples.filter(({interpretation}) => interpretation.remediation === "success").length + " micro-activités réussies sur " + samples.length + " tentées"
+    ] : ["Les nouvelles évaluations détaillées apparaîtront après tes prochaines réponses."];
+  }
   function reportText() {
     const p = data();
     const statuses = ["mastered","building","review"].map((status) => learn.labels[status] + " : " +
@@ -586,10 +687,18 @@
       "Réponses assistées : " + p.history.filter((entry) => ["hinted","explained"].includes(entry.outcome)).length,
       ...areaProgress().map((row) => row.label + " : " + row.total + " réponses, " + row.autonomous + " autonomes, " + row.assisted + " assistées"),
       "Écoute, restitution et anatomie",...practiceReport(),
+      "Interprétation et remédiation",...interpretationReport(),
       "Avec indice : " + p.history.filter((entry) => entry.outcome === "hinted").length + " · Avec explication : " + p.history.filter((entry) => entry.outcome === "explained").length,
       ...statuses, "Difficultés récurrentes : " + (difficulties.join(" ; ") || "aucune détectée"),
       "Prochaines révisions : " + (due.join(", ") || "aucune programmée"),
-      "Dernières missions : " + p.sessions.slice(-5).map((entry) => entry.day + " " + entry.title + " (" + entry.autonomous + " autonomes)").join(" ; ")
+      "Dernières missions : " + p.sessions.slice(-5).map((entry) => entry.day + " " + entry.title + " (" + entry.autonomous + " autonomes)").join(" ; "),
+      ...(includeExamples ? ["Exemples joints volontairement",...p.samples.map(({id,answer,interpretation}) => {
+        const item = learn.bank.get(id);
+        const detail = language.details[interpretation.code];
+        return [item.title,item.situation,item.prompt,"Réponse : " + answer,
+          "Retour : " + language.categories[interpretation.category],
+          "Référence : " + item.answer,detail?.[interpretation.method === "alternate" && detail[3] ? 3 : 2] || item.explanation].join("\n");
+      })] : [])
     ].join("\n");
   }
   function areaProgress() {
@@ -636,6 +745,7 @@
     ];
   }
   async function share() {
+    includeExamples = view.querySelector("#share-examples")?.checked === true;
     const text = reportText();
     if (navigator.share) {
       try { await navigator.share({ title:"Mon bilan Fire Rescue English",text }); return; }
@@ -647,8 +757,17 @@
   }
   function play(text, slow = false, inExercise = false, standard = false) {
     stopPlayback();
-    audio.speak(standard ? immersive.radioAudio(text) : text,{ slow,preference:data().prefs.voice,unavailable() {
+    const currentPlayback = playback;
+    const pending = session;
+    const step = session?.index;
+    const status = inExercise && session?.audioStatus;
+    const relevant = () => playback === currentPlayback && session === pending && session?.index === step;
+    audio.speak(standard ? immersive.radioAudio(text) : text,{ slow,preference:data().prefs.voice,
+      started() { if (status && relevant() && !session.result) { status.heard = true; save(); } },
+      unavailable() {
+      if (!relevant()) return;
       if (inExercise && session) {
+        if (status && !session.result) status.failed = true;
         if (session.result) say("Voix indisponible. La transcription est affichée dans la correction.");
         else showHelp("transcript");
       } else say("Voix anglaise indisponible sur cet appareil.");
@@ -778,9 +897,10 @@
     } else if (item.start) {
       const first = learn.bank.get(item.start);
       const followup = learn.select(data(),9,{ universe:first.universe, exclude:[first.id],audio:audio.available });
-      start("single",worlds.get(first.universe).name + " · " + first.title,[first.id,...followup.map((entry) => entry.id)]);
+      start("single",worlds.get(first.universe).name + " · " + exerciseTitle(first),[first.id,...followup.map((entry) => entry.id)]);
     }
     else if (item.read) play(item.read);
+    else if (item.remediate !== undefined) completeRemediation(Number(item.remediate));
     else if (session && !session.result) {
       if (item.mapLabel !== undefined && current().placement) {
         session.practice.armed = Number(item.mapLabel); tick(); save(); refreshInteraction();

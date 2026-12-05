@@ -48,7 +48,8 @@
       '<div class="transmissions">' +
       (final && heard ? '<div class="field-message earlier"><small>Premier message</small>' + en(dialog.first) + '</div>' : "") +
       (session.branch && phase > 0 ? '<div class="field-message response"><small>Ta relance</small>' + en(session.branch) + '</div>' : "") +
-      (phase === 1 ? '<div class="field-message"><strong>La réponse n’est pas encore assez précise.</strong><p>Reviens à l’information à vérifier, puis choisis une autre relance.</p></div>' :
+      (phase === 1 ? '<div class="field-message"><strong>La réponse n’est pas encore assez précise.</strong><p>' +
+        mixed(dialog.reactions?.[session.branch] || "Reviens à l’information à vérifier, puis choisis une autre relance.") + '</p></div>' :
         '<div class="field-message"><small>' + esc(channel.speaker) + (radio ? " · " + esc(channel.call) : "") + '</small>' +
         (heard ? en(message(item,phase)) : '<span>Transcription masquée · écoute le message.</span>') + '</div>') +
       (final && dialog.relay ? '<div class="field-message earlier"><small>' + esc(dialog.relay[0]) + '</small>' +

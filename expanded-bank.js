@@ -399,11 +399,10 @@ handoff|Je répète uniquement le renseignement qui a changé.|I am repeating on
         "It says in " + sourceEnglish + ": “" + english.replace(/[.?!]$/,"") + "”",[],
         "It says in indique d’où vient l’information. Conserve les mots de la citation.",{...props,variant:true,difficulty:2,
           alternatives:["It says in " + sourceEnglish + " " + english.replace(/[.?!]$/,""),"The text in " + sourceEnglish + " says " + english.replace(/[.?!]$/,"")]}));
-      generated.push(c.make(id+"-C",universe,concept,"dictation","Rectifier un message incomplet",
-        "Tu reçois une lecture corrigée de ce message. Reprends la transmission complète.",
-        "Écoute, puis écris toute la phrase, introduction comprise.",
-        "Here is the complete message " + english.replace(/[.?!]$/,""),[],
-        explanation,{...props,variant:true,difficulty:2,audio:"Here is the complete message. " + english}));
+      generated.push(c.make(id+"-C",universe,"listening","dictation","Dictée courte",
+        "Tu notes les mots entendus dans cet échange fictif.",
+        "Écris exactement ce que tu entends.",english,[],
+        explanation,{...props,variant:true,difficulty:2,audio:english,legacyConcept:concept}));
     }
   }
   c.original.push(...originals);

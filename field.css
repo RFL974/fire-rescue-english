@@ -165,7 +165,16 @@ h1,h2,h3 { letter-spacing:-.035em; }
 .anatomy-map > span.map-pin { display:grid; place-items:center; }
 .anatomy-map .map-pin span { min-width:21px; padding:1px 3px; border-radius:3px; background:#1e4141; }
 .map-legend { padding-left:20px; font-size:.9rem; }
-.practice-report { display:grid; gap:5px; padding-left:20px; }
+.practice-report,.interpretation-report { display:grid; gap:5px; padding-left:20px; }
+.contextual-feedback .answer-comparison { padding:8px 10px; border-radius:9px; background:#172a38; overflow-wrap:anywhere; }
+.contextual-feedback .answer-comparison > strong { display:block; font-size:.8rem; color:#bcd3e4; }
+.contextual-feedback mark { color:#102031; background:#a7e8d2; border-radius:3px; padding:0 2px; }
+.contextual-feedback .answer-attempt mark { background:#ffd49f; }
+.section-mini { margin:12px 0; padding:8px 10px; border:1px solid #385366; border-radius:12px; }
+.section-mini summary,.share-examples { min-height:44px; align-content:center; }
+.section-mini .button-row { gap:8px; }
+.share-examples { display:flex; gap:9px; align-items:center; }
+.share-examples input { appearance:auto; width:21px; height:21px; min-height:initial; margin:0; accent-color:#8ae3cc; }
 .map-controls { display:flex; gap:7px; align-items:center; flex-wrap:wrap; }
 .field-label,.drag-handle { border:1px solid #43687e; background:#254153; color:#f0f7ff; border-radius:11px; padding:7px 10px; }
 .field-label[aria-pressed=true] { border-color:#8ce5bf; background:#29534f; }

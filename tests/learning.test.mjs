@@ -136,7 +136,7 @@ test("la sélection évite les répétitions immédiates, varie et livre des mis
   assert.notDeepEqual(json(learn.shuffle([0,1,2],() => 0)),[0,1,2]);
 });
 
-test("migration v2, export/import v5, distinction entre acquis antérieurs et preuves nouvelles", () => {
+test("migration v2, export/import v6, distinction entre acquis antérieurs et preuves nouvelles", () => {
   const earlier = { version:2,xp:220,completed:{ S01:{ attempts:2,correct:true } },concepts:{
     be:{ correct:4,streak:3,status:"mastered",nextReview:"2026-12-10" }
   },trainingDays:["2026-12-03"],diagnostic:{ done:true } };
