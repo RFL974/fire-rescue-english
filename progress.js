@@ -226,24 +226,37 @@
         storage.removeItem(key + ".probe");
       }
     } catch { storage = null; notice = "Le stockage local est indisponible. Tu peux continuer et exporter ta progression avant de fermer l’application."; }
+    function persist(next,replace = false) {
+      next.updatedAt = new Date().toISOString();
+      if (!storage) return false;
+      try {
+        if (!replace && storage.getItem(key) !== baseline) {
+          notice = "Une autre page a changé la sauvegarde. Recharge cette page pour reprendre la dernière version, ou exporte cette session.";
+          storage = null;
+          return false;
+        }
+        const serialized = JSON.stringify(next);
+        storage.setItem(key,serialized);
+        baseline = serialized;
+        return true;
+      } catch {
+        notice = "La sauvegarde locale a échoué. Exporte ta progression avant de fermer l’application.";
+        storage = null;
+        return false;
+      }
+    }
     return {
       get data() { return data; },
       get notice() { return notice; },
-      save(replace = false) {
-        data.updatedAt = new Date().toISOString();
-        if (!storage) return;
-        try {
-          if (!replace && storage.getItem(key) !== baseline) {
-            notice = "Une autre page a changé la sauvegarde. Recharge cette page pour reprendre la dernière version, ou exporte cette session.";
-            storage = null;
-            return;
-          }
-          const serialized = JSON.stringify(data);
-          storage.setItem(key, serialized);
-          baseline = serialized;
-        } catch { notice = "La sauvegarde locale a échoué. Exporte ta progression avant de fermer l’application."; storage = null; }
-      },
-      replace(next) { data = next; this.save(true); }
+      save() { persist(data); },
+      replace(next) { data = next; persist(data,true); },
+      resetProgress() {
+        const next = fresh();
+        next.prefs = { ...data.prefs };
+        if (!persist(next)) return false;
+        data = next;
+        return true;
+      }
     };
   }
   function award(progress, id, today) {

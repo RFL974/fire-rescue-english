@@ -30,9 +30,10 @@ test("la PWA conserve les fichiers nécessaires hors ligne", async () => {
   for (const file of ["styles.css","field.css",...scripts]) assert.ok(html.includes(file + "?v=" + version));
 });
 
-test("les réglages conservent l’import confirmé sans action d’effacement", async () => {
+test("les réglages proposent la sauvegarde et les confirmations d’import et de réinitialisation", async () => {
   const app = await readFile(new URL("app.js",root),"utf8");
   assert.match(app,/Exporter la sauvegarde/);
   assert.match(app,/confirm\("Remplacer la progression/);
-  assert.doesNotMatch(app,/(?:effacer|réinitialiser|supprimer) (?:toute? )?la progression/i);
+  assert.match(app,/button\("Réinitialiser la progression","reset-progress","danger"\)/);
+  assert.match(app,/confirm\("Réinitialiser la progression/);
 });

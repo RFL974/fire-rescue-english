@@ -29,7 +29,7 @@
 - Distinguer réponses autonomes, avec indice, avec explication, incorrectes, inconnues et formulations libres à comparer. Exiger des preuves variées et différées pour une maîtrise confirmée. Garder les XP séparés de la maîtrise.
 - Écrire la réponse et son checkpoint ensemble. Vérifier la reprise au même endroit, avec saisie, aides, état de correction et aucun double comptage. Le partage d’un bilan est volontaire et local.
 - Le checkpoint conserve la relance de dialogue et l’association visuelle. Garder la compatibilité des exports v2 et v3. Les branches, les préférences et la différenciation autonome/assistée doivent rester reproductibles après réouverture.
-- Garder la compatibilité des exports v1 à v6. Les réglages de sauvegarde proposent l’export et l’import confirmé. N’ajouter aucune action d’effacement de la progression.
+- Garder la compatibilité des exports v1 à v6. Les réglages de sauvegarde proposent l’export, l’import confirmé et la réinitialisation manuelle. Exiger une confirmation explicite pour réinitialiser, proposer l’export à côté et préserver les préférences.
 - Conserver les choix de faits, les associations distinctes, la saisie, les aides et l’auto-évaluation au même point de reprise. Une coupure réseau ou une voix absente ne constitue pas un échec pédagogique.
 
 ## Pédagogie

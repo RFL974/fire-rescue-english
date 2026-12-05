@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "fire-rescue-english-";
-const VERSION = "5.1.0";
+const VERSION = "5.1.1";
 const CACHE = CACHE_PREFIX + VERSION;
 const ASSETS = [
   "./",

@@ -165,3 +165,35 @@ test("une sauvegarde indisponible ou illisible reste sans écrasement automatiqu
   answer(blocked.data,"S01","am");
   assert.equal(blocked.data.xp,20);
 });
+
+test("la réinitialisation remet la progression à zéro et conserve les préférences", () => {
+  const snapshot = model.fresh();
+  answer(snapshot,"S01","am");
+  snapshot.prefs = { welcomed:true, voice:"test", weeklyGoal:5, transcripts:true };
+  snapshot.diagnostic.done = true;
+  const source = new Map([[model.key,JSON.stringify(snapshot)],["other-app","untouched"]]);
+  const local = {getItem:(key) => source.get(key),setItem:(key,value) => source.set(key,value),removeItem:(key) => source.delete(key)};
+  const store = model.createStore(() => local);
+  const stale = model.createStore(() => local);
+  assert.equal(store.resetProgress(),true);
+
+  const saved = model.createStore(() => local).data;
+  assert.equal(saved.xp,0);
+  assert.deepEqual(json(saved.prefs),snapshot.prefs);
+  assert.deepEqual(json(saved.completed),{});
+  assert.equal(saved.history.length,0);
+  assert.equal(saved.diagnostic.done,false);
+  assert.equal(saved.active,null);
+  assert.equal(saved.parked.length,0);
+  assert.equal(source.get("other-app"),"untouched");
+
+  assert.equal(stale.resetProgress(),false);
+  assert.equal(stale.data.xp,20);
+  assert.equal(model.createStore(() => local).data.xp,0);
+
+  const failing = model.createStore(() => local);
+  answer(failing.data,"S01","am");
+  local.setItem = () => { throw new Error("storage"); };
+  assert.equal(failing.resetProgress(),false);
+  assert.equal(failing.data.xp,20);
+});

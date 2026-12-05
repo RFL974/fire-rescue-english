@@ -612,7 +612,13 @@
   function settings() {
     const voices = audio.voices();
     const voice = data().prefs.voice;
-    render("settings", '<h1>Réglages</h1><section class="settings-card"><h2>Apprentissage</h2><label for="weekly-goal">Mon objectif sur 7 jours</label>' +
+    render("settings", '<h1>Réglages</h1><section class="settings-card"><h2>Sauvegarde locale</h2>' +
+      '<p>Exporte tes acquis pour les conserver ou les restaurer sur un autre appareil.</p>' +
+      '<div class="button-row">' + button("Exporter la sauvegarde","export") +
+      button("Réinitialiser la progression","reset-progress","danger") + '</div>' +
+      '<label class="spaced-heading" for="import-file">Importer une sauvegarde JSON</label>' +
+      '<input id="import-file" type="file" accept="application/json,.json"></section>' +
+      '<section class="settings-card"><h2>Apprentissage</h2><label for="weekly-goal">Mon objectif sur 7 jours</label>' +
       '<select id="weekly-goal">' + [1,3,5].map((n) => '<option value="' + n + '"' + (n === data().prefs.weeklyGoal ? " selected" : "") +
         '>' + n + ' jour' + (n > 1 ? "s" : "") + '</option>').join("") + '</select><div class="button-row">' + button("Relire le contrat de confiance","trust") +
       '</div></section><section class="settings-card"><h2>Voix anglaise</h2><p>Le navigateur fournit les voix. Sans voix locale, l’écoute peut nécessiter une connexion.</p>' +
@@ -622,12 +628,9 @@
       '<div class="button-row">' + button("Tester la voix","test-voice") + '</div></section><section class="settings-card"><h2>Simulations</h2>' +
       '<label for="transcripts">Affichage du texte</label><select id="transcripts"><option value="hidden">Masqué au départ</option><option value="visible"' +
       (data().prefs.transcripts ? " selected" : "") + '>Visible en mode accompagné</option></select><p>Une transcription consultée avant la réponse compte comme une aide.</p></section>' +
-      '<section class="settings-card"><h2>Sauvegarde locale</h2>' +
-      '<p>Exporte tes acquis pour les conserver ou les restaurer sur un autre appareil. L’import demande une confirmation avant de remplacer la progression locale.</p>' +
-      '<div class="button-row">' + button("Exporter la sauvegarde","export") + '</div><label class="spaced-heading" for="import-file">Importer une sauvegarde JSON</label>' +
-      '<input id="import-file" type="file" accept="application/json,.json"></section><section class="settings-card"><h2>Installation et hors ligne</h2>' +
+      '<section class="settings-card"><h2>Installation et hors ligne</h2>' +
       '<p>Depuis Safari sur iPhone, ouvre Partager puis Sur l’écran d’accueil. Sur Android, utilise le menu de Chrome. Après mise en cache, les exercices écrits restent accessibles hors ligne.</p>' +
-      '<p class="app-note">Version <span id="app-version">5.1.0</span></p></section>');
+      '<p class="app-note">Version <span id="app-version">5.1.1</span></p></section>');
   }
   function lexicon() {
     render("missions", '<h1>Lexique</h1><p>' + content.lexicon.length + ' mots et expressions en contexte. Tu peux écouter leur prononciation.</p>' +
@@ -650,6 +653,19 @@
     const report = { application:"Fire Rescue English",schemaVersion:progressModel.schema,exportedAt:new Date().toISOString(),progress:data() };
     download("fire-rescue-english-" + learn.day() + ".json",JSON.stringify(report,null,2),"application/json");
     say("Sauvegarde exportée.");
+  }
+  function resetProgress() {
+    if (!window.confirm("Réinitialiser la progression sur cet appareil ? Les XP, l’historique, les missions et le diagnostic seront remis à zéro. Pour garder une copie, annule et exporte ta sauvegarde.")) return;
+    if (!store.resetProgress()) {
+      header();
+      say("La réinitialisation a échoué. Recharge la page et réessaie.");
+      return;
+    }
+    stopPlayback();
+    session = null;
+    includeExamples = false;
+    settings();
+    say("Progression réinitialisée.");
   }
   async function importFile(file) {
     if (!file) return;
@@ -882,6 +898,7 @@
       case "anatomy": showPractice(true); break;
       case "atlas": showAtlas(); break;
       case "export": exportFile(); break;
+      case "reset-progress": resetProgress(); break;
       case "share": void share(); break;
       case "copy":
         if (navigator.clipboard) navigator.clipboard.writeText(reportText()).then(() => say("Bilan copié.")).catch(() => say("Sélectionne le texte pour le copier ou télécharge le bilan."));

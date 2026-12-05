@@ -134,6 +134,7 @@ for (const [name,engine] of [["Chromium",chromium],["WebKit",webkit]]) {
     await click(restored,"Progression");
     if (name === "WebKit") await capture(restored,"fire-rescue-progression");
     await click(restored,"Réglages");
+    await restored.locator("#weekly-goal").selectOption("5");
     const downloadEvent = restored.waitForEvent("download");
     await click(restored,"Exporter la sauvegarde");
     const download = await downloadEvent;
@@ -148,6 +149,39 @@ for (const [name,engine] of [["Chromium",chromium],["WebKit",webkit]]) {
     await accepted;
     await restored.getByText("Progression restaurée.",{exact:true}).waitFor();
     assert.equal((await progress(restored)).xp,before.xp);
+    await click(restored,"Missions");
+    await restored.locator('[data-episode="handover"]').tap();
+    await click(restored,"Réglages");
+    const beforeReset = await progress(restored);
+    assert.ok(beforeReset.xp > 0 && beforeReset.active);
+    const cancelReset = restored.waitForEvent("dialog").then((dialog) => {
+      assert.match(dialog.message(),/XP.*historique.*missions.*diagnostic/);
+      return dialog.dismiss();
+    });
+    await click(restored,"Réinitialiser la progression");
+    await cancelReset;
+    assert.deepEqual(await progress(restored),beforeReset);
+
+    const confirmReset = restored.waitForEvent("dialog").then((dialog) => dialog.accept());
+    await click(restored,"Réinitialiser la progression");
+    await confirmReset;
+    await restored.getByText("Progression réinitialisée.",{exact:true}).waitFor();
+    assert.equal(await restored.locator("#xp-value").innerText(),"0");
+    await restored.reload();
+    const reset = await progress(restored);
+    assert.equal(reset.xp,0);
+    assert.equal(reset.history.length,0);
+    assert.equal(reset.sessions.length,0);
+    assert.equal(reset.diagnostic.done,false);
+    assert.equal(reset.active,null);
+    assert.deepEqual(reset.parked,[]);
+    assert.deepEqual(reset.prefs,beforeReset.prefs);
+    await click(restored,"Réglages");
+    const restoreReset = restored.waitForEvent("dialog").then((dialog) => dialog.accept());
+    await restored.locator("#import-file").setInputFiles(await download.path());
+    await restoreReset;
+    await restored.getByText("Progression restaurée.",{exact:true}).waitFor();
+    assert.equal((await progress(restored)).xp,before.xp);
     await restored.evaluate(async () => { await navigator.serviceWorker.ready; });
     await restored.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     await context.setOffline(true);
@@ -155,6 +189,8 @@ for (const [name,engine] of [["Chromium",chromium],["WebKit",webkit]]) {
     assert.match(await headline(restored),/mission après mission/);
     await click(restored,"Lancer ma mission du jour");
     assert.match(await restored.locator(".mission-meta").innerText(),/1\/10/);
+    const exerciseHelp = restored.locator(".diagram-help:not([open]) summary");
+    if (await exerciseHelp.isVisible()) await exerciseHelp.click();
     await click(restored,"Je ne sais pas");
     assert.match(await restored.locator("#feedback-zone").innerText(),/Tu peux continuer/);
     assert.deepEqual(errors,[]);
@@ -186,6 +222,6 @@ for (const [name,engine] of [["Chromium",chromium],["WebKit",webkit]]) {
     }
     assert.equal(seenTypes.size,12);
     await mechanicsContext.close();
-    console.log(name + " : " + widths.length + " largeurs, 12 mécaniques, diagnostic 30 étapes, mission 10 étapes, reprise, import/export et hors ligne");
+    console.log(name + " : " + widths.length + " largeurs, 12 mécaniques, diagnostic 30 étapes, mission 10 étapes, reprise, réinitialisation confirmée, import/export et hors ligne");
   } finally { await browser.close(); }
 }

@@ -1,4 +1,4 @@
-# Fire Rescue English · 5.1.0
+# Fire Rescue English · 5.1.1
 
 [Application publique](https://rfl974.github.io/fire-rescue-english/)
 
@@ -56,7 +56,7 @@ La version 5 privilégie la qualité des activités. La dictée ne lit que les m
 
 `learning.js` sélectionne et évalue les exercices. Les échéances utilisent J+1, J+3, J+7, J+14 et J+30. La maîtrise confirmée demande au moins trois familles, deux contextes et modes différents, ainsi qu’un nouveau succès autonome au moins trois jours après le premier, avec deux réussites autonomes consécutives. Les exercices fondamentaux exigent une réponse construite. Pour l’écoute, la restitution structurée évalue la compréhension indépendamment de l’expression.
 
-`progress.js` migre les sauvegardes vers le format 6 avec la clé historique. Il enregistre ensemble le point de reprise, la réponse et les XP. Les étapes déjà évaluées restent dans l’historique. Une étape inachevée désactivée peut être remplacée avec sa saisie antérieure conservée. Le bilan en texte est volontaire et distinct de l’export JSON complet. Le temps affiché est une estimation plafonnée à 45 secondes entre interactions. L’import demande une confirmation avant de remplacer la sauvegarde locale.
+`progress.js` migre les sauvegardes vers le format 6 avec la clé historique. Il enregistre ensemble le point de reprise, la réponse et les XP. Les étapes déjà évaluées restent dans l’historique. Une étape inachevée désactivée peut être remplacée avec sa saisie antérieure conservée. Le bilan en texte est volontaire et distinct de l’export JSON complet. Le temps affiché est une estimation plafonnée à 45 secondes entre interactions. L’import demande une confirmation avant de remplacer la sauvegarde locale. La réinitialisation se trouve dans Réglages, puis Sauvegarde locale. Elle remet à zéro la progression et les missions après confirmation, tout en conservant les préférences. L’export permet de garder une copie avant de repartir.
 
 `audio.js` utilise les voix anglaises du navigateur. Les appareils sans synthèse vocale utilisable peuvent poursuivre avec transcription et indication d’aide. La disponibilité des voix locales hors ligne dépend de l’appareil.
 
