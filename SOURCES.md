@@ -1,10 +1,10 @@
-# Registre documentaire · version 3.0
+# Registre documentaire · version 4.0
 
 Consultation les 4 et 5 décembre 2026. Le référentiel européen et français prime. Les scènes sont des adaptations originales d’apprentissage.
 
 | Document et organisme | Édition vérifiée | Périmètre et usage |
 |---|---|---|
-| [Manuel de phraséologie, DGAC/DSNA](https://www.ecologie.gouv.fr/politiques-publiques/reglementation-circulation-aerienne-france) | 10e édition, évolutions indiquées au 15 avril 2023 ; voir aussi le SERA complet V2.3 sur la page nationale | Usages conventionnels français. Le manuel concerne les échanges pilotes–contrôleurs, avec un périmètre distinct de l’activité des véhicules. |
+| [Manuel de phraséologie, DGAC/DSNA](https://www.ecologie.gouv.fr/politiques-publiques/reglementation-circulation-aerienne-france) | 10e édition, évolutions indiquées au 15 avril 2023 ; voir aussi le SERA complet V2.3 sur la page nationale | Usages conventionnels français. La [section sur les véhicules](https://www.ecologie.gouv.fr/sites/default/files/documents/Manuel_Phras%C3%A9ologie.pdf#page=65) distingue traversée, demande de report et position. |
 | [SERA, section 14, EASA](https://www.easa.europa.eu/en/document-library/easy-access-rules/online-publications/easy-access-rules-standardised-european?erules-id=ERULES-1963177438-9832) | Révision août 2025 | Mots conventionnels, alphabet, lecture des chiffres, confirmation et restitution. Les scènes distinguent réception, autorisation et simple information. |
 | [Easy Access Rules for Aerodromes, EASA](https://www.easa.europa.eu/en/document-library/easy-access-rules/online-publications/easy-access-rules-aerodromes-regulation-eu?erules-id=ERULES-1963177438-18275) et [FAQ ADR.OPS.B.029](https://www.easa.europa.eu/en/faq/142096) | Révision mars 2026, ADR.OPS.B.029 et AMC/GM associés | Les six dimensions servent de grille pédagogique de conception : prononciation, structure, vocabulaire, fluidité, compréhension, interaction. Aucun score réglementaire n’est délivré. |
 | [ARFF Communications, FAA](https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC-150-5210-7E-ARFF-Comm.pdf) | AC 150/5210-7E, 26 mars 2024 | Référence américaine complémentaire pour distinguer interlocuteurs et catégories d’information. Ses fréquences et procédures ne sont pas transposées. |
@@ -17,12 +17,16 @@ Consultation les 4 et 5 décembre 2026. Le référentiel européen et français 
 | [Boeing Airport Planning](https://www.boeing.com/commercial/airports/plan-manuals), [737NG rev. B](https://www.boeing.com/content/dam/boeing/boeingdotcom/commercial/airports/acaps/737NG_REV_B.pdf), [777](https://www.boeing.com/commercial/777), [787](https://www.boeing.com/commercial/787) | 737NG rév. B, décembre 2024 ; fiches 777/787 consultées | Même périmètre pour les variantes indiquées. Aucune issue spécifique n’est localisée dans l’atlas. |
 | [ATR 72-600, ATR](https://www.atr-aircraft.com/regional-mobility/regional-aircraft/atr-72-600/) | Fiche constructeur consultée | Dimensions arrondies et famille turbopropulseur à aile haute. |
 | [OACI, alphabet radiotéléphonique](https://www.icao.int/sites/default/files/postalhistory/annex_10_aeronautical_telecommunications.htm) | Historique de l’annexe 10 | Graphies Alfa et Juliett. Pour les chiffres, suivre la table S14-3 de SERA.14040. Les voix navigateur restent indicatives. |
+| [Anatomical Terminology, OpenStax](https://openstax.org/books/anatomy-and-physiology/pages/1-6-anatomical-terminology) | Chapitre 1.6, figures 1.12–1.13, consulté le 5 décembre 2026 | Repères de face et de dos, latéralité du patient, distinction entre bras, avant-bras, cuisse, jambe et pied. Les tracés SVG ont été dessinés pour le projet. |
+| [Dizziness](https://www.nhs.uk/symptoms/dizziness/), [Vertigo](https://www.nhs.uk/conditions/vertigo/), [Pins and needles](https://www.nhs.uk/symptoms/pins-and-needles/), NHS | Pages de vocabulaire patient consultées le 5 décembre 2026 | Différences entre sensation de rotation, malaise et fourmillements. Les textes sources servent au choix des mots et les scénarios ne reprennent aucune conduite clinique. |
 
 ## Méthode de validation
 
 Les fiches originales sont écrites sur un couple français/anglais, un fait communicatif et un élément à produire. Les dialogues sont rédigés avec un fait de départ, une information manquante, des relances et une restitution cohérente. La rédaction et la relecture rapprochent la terminologie sensible des sources ci-dessus. Il n’y a pas eu de validation indépendante par des professionnels SSLIA ni de revue humaine exhaustive des variations.
 
 Les tests vérifient les volumes, les identifiants, les familles, les doublons exacts, les références croisées, les réponses, les repères visuels, la reprise et la non-régression. La validation automatique porte sur la structure et le comportement de l’application. La correction linguistique repose sur le contenu rédigé, les références et les règles de composition explicites. Une réponse libre inédite est proposée à la comparaison, sans verdict automatique.
+
+Pour le chantier 4, la section 14 de SERA a été relue pour la portée de `ROGER`, `STANDBY`, `SAY AGAIN`, `READ BACK` et la lecture des chiffres. Les nouveaux messages ont été rédigés avec leur contenu français et leurs faits distincts. Les distinctions de certitude et de latéralité sont vérifiées dans les exemples et les tests. Les voix restent celles du navigateur. Les tests simulent les callbacks de lecture et les gestes tactiles. Une vérification indépendante des formulations, des vues et du rendu sonore reste à réaliser sur appareil physique.
 
 ## Images originales
 

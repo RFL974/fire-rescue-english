@@ -57,9 +57,22 @@
       '</div><div class="audio-controls">' + btn("Écouter","speak") + btn("Au ralenti","slow","ghost") +
       (!heard && !session.result ? btn("Transcription","transcript","ghost") : "") + '</div></div>' +
       (!session.result ? '<p class="question compact-question">' + esc(final ? dialog.finalPrompt : item.prompt) + '</p>' : "") +
-      (final && dialog.written ? written : '<div class="answers">' + pick + '</div>') +
+      (final && item.anatomyDialogue ? anatomyReply(item,session) : final && dialog.written ? written : '<div class="answers">' + pick + '</div>') +
       (phase === 1 && !session.result ? '<div class="button-row">' + btn("Relance guidée","guided-reply","ghost") + '</div>' : "") +
       (final && !session.result ? '<details class="own-voice"><summary>Essaie à voix haute</summary><p>Dis la réponse, puis compare-la à la correction après validation. Aucun son n’est enregistré.</p></details>' : "");
+  }
+  function anatomyReply(item,session) {
+    const board = boards[item.anatomyDialogue.board];
+    return '<p class="field-note">' + esc(board.note) + '</p><div class="visual-board anatomy-map" aria-label="' + esc(board.title) +
+      '"><svg viewBox="0 0 320 332" aria-hidden="true">' + board.image + '</svg>' +
+      session.order.map((index,position) => {
+        const key = item.anatomyDialogue.keys[index];
+        const [,label,,x,y] = board.zones.find(([id]) => id === key);
+        const correct = session.result && index === 0;
+        return '<button type="button" class="map-pin' + (correct ? " right-pin" : "") + '" data-answer="' + esc(label) +
+          '" aria-label="Repère ' + (position + 1) + (correct ? " · réponse attendue" : "") + '" style="--x:' +
+          (100*x/320) + '%;--y:' + (100*y/332) + '%"' + (session.result ? " disabled" : "") + '>' + (position + 1) + (correct ? "<span>✓</span>" : "") + '</button>';
+      }).join("") + '</div>';
   }
   function boardMarkup(item, session) {
     const { visual } = item;
@@ -101,8 +114,7 @@
       clean();
       const ghost = document.createElement("span");
       ghost.className = "drag-ghost";
-      ghost.textContent = root.querySelector(".field-label")?.textContent || "Étiquette";
-      ghost.textContent = root.querySelector(".field-label")?.textContent || "Étiquette";
+      ghost.textContent = (handle.closest(".map-controls") || root).querySelector(".field-label")?.textContent || "Étiquette";
       ghost.style.transform = "translate(" + event.clientX + "px," + event.clientY + "px)";
       document.body.append(ghost);
       active = { handle,ghost,id:event.pointerId };
@@ -116,8 +128,9 @@
     root.addEventListener("pointerup",(event) => {
       if (active?.id !== event.pointerId) return;
       const target = document.elementFromPoint(event.clientX,event.clientY)?.closest("[data-zone]");
+      const label = active.handle.dataset.mapDrag;
       clean();
-      if (target) drop(target.dataset.zone);
+      if (target) drop(target.dataset.zone,label);
     });
     root.addEventListener("pointercancel",clean);
     root.addEventListener("lostpointercapture",clean);

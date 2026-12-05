@@ -4,10 +4,11 @@ import test from "node:test";
 import vm from "node:vm";
 
 const browser = vm.createContext({ window:{} });
-for (const name of ["missions","pedagogy","variations","field-content","boards","expanded-bank","glossary","learning","progress","immersive","pronunciation"]) {
+for (const name of ["missions","pedagogy","variations","field-content","boards","expanded-bank","glossary","listening-content","body-content","learning","progress","immersive","field-practice","pronunciation"]) {
   vm.runInContext(await readFile(new URL("../" + name + ".js",import.meta.url),"utf8"),browser);
 }
 const { FRE_CONTENT:c,FRE_LEARNING:l,FRE_VARIATIONS:v,FRE_FIELD:f,FRE_BOARDS:b,FRE_PROGRESS:p,FRE_IMMERSIVE:i,FRE_PRONUNCIATION:pron } = browser.window;
+const { FRE_LISTENING:listening,FRE_BODY:body,FRE_PRACTICE:practice } = browser.window;
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
 test("les volumes, les familles et les épisodes sont calculés sur la banque livrée", () => {
@@ -17,8 +18,8 @@ test("les volumes, les familles et les épisodes sont calculés sur la banque li
   assert.equal(l.bank.size,l.all.length);
   assert.equal(l.all.length,c.original.length + v.length);
   assert.equal(new Set(c.lexicon.map(({en}) => en.toLowerCase())).size,c.lexicon.length);
-  assert.equal(new Set(l.all.map((x) => [x.prompt,x.answer,x.situation,x.audio].join("|").toLowerCase())).size,l.all.length);
-  assert.equal(new Set(l.all.map(({type}) => type)).size,14);
+  assert.equal(new Set(l.all.map((x) => [x.prompt,x.answer,x.situation,x.audio,x.brief?.mode,x.visual?.boardId].join("|").toLowerCase())).size,l.all.length);
+  assert.equal(new Set(l.all.map(({type}) => type)).size,16);
   const skills = new Set(c.concepts.map(({id}) => id));
   for (const q of l.all) {
     assert.ok(skills.has(q.concept),q.id);
@@ -28,7 +29,7 @@ test("les volumes, les familles et les épisodes sont calculés sur la banque li
       assert.equal(q.choices.filter((choice) => l.evaluate(q,choice,null) === "autonomous").length,1,q.id);
     }
   }
-  for (const [family,items] of Map.groupBy(v,(q) => q.family)) {
+  for (const [family,items] of Map.groupBy(v.filter((item) => !item.brief && !item.placement),(q) => q.family)) {
     assert.ok(new Set(items.map((q) => q.answer)).size >= 3,family);
     assert.ok(new Set(items.map((q) => q.type)).size >= 2,family);
   }
@@ -58,7 +59,7 @@ test("les séquences radio et patient ont des relances, un retour et des faits s
 });
 
 test("les planches ont des repères valides et des côtés référencés selon le point de vue", () => {
-  assert.equal(Object.keys(b.boards).length,7);
+  assert.equal(Object.keys(b.boards).length,22);
   assert.equal(b.aircraftTypes.length,7);
   for (const q of b.visuals) {
     const board = b.boards[q.visual.boardId];
@@ -74,7 +75,7 @@ test("les planches ont des repères valides et des côtés référencés selon l
   assert.ok(b.boards.back.zones.find(([id]) => id === "r-elbow")[3] > 160);
 });
 
-test("migration v3 vers v4, reprise des branches et repères, XP sans doublon", () => {
+test("migration v3 vers v5, reprise des branches et repères, XP sans doublon", () => {
   const data = p.fresh();
   data.version = 3;
   data.xp = 220;
@@ -86,7 +87,7 @@ test("migration v3 vers v4, reprise des branches et repères, XP sans doublon", 
   const ids = [...c.episodes.find(({id}) => id === "ATC-atelier").ids];
   data.active = { kind:"episode",title:"Atelier",ids,index:0,answers:[],exchange:2,openingOrder:[2,0,1],branch:"Say again your call sign.",draft:"Tower",order:[2,1,0] };
   const restored = p.parseBackup(JSON.stringify(data));
-  assert.equal(restored.version,4);
+  assert.equal(restored.version,5);
   assert.equal(restored.diagnostic.done,true);
   assert.equal(restored.diagnostic.legacyDone,false);
   assert.equal(restored.concepts.be.status,"mastered");
@@ -162,4 +163,100 @@ test("les cinq photos optimisées restent sous 650 Kio au total", async () => {
   const sizes = await Promise.all(["airport","comms","intervention","medical","station"].map((id) =>
     stat(new URL("../assets/field-" + id + ".jpg",import.meta.url))));
   assert.ok(sizes.reduce((sum,file) => sum + file.size,0) < 650 * 1024);
+});
+
+test("les nouvelles banques ont des faits distincts, des zones vérifiables et des parcours de dix étapes", () => {
+  const originalMessages = [...listening.items,...body.mapQuestions,...body.exchanges];
+  assert.equal(new Set(originalMessages.map(({audio}) => audio.toLowerCase().replace(/[^a-z0-9 ]/g,"").trim())).size,originalMessages.length);
+  assert.ok(originalMessages.length >= 190);
+  assert.equal(body.views.length,15);
+  assert.ok(body.terms.length >= 80);
+  assert.ok(body.symptoms.length >= 60);
+  for (const q of listening.items) {
+    assert.ok(q.units.length && q.units.every((unit) => unit.options.length === 3 && new Set(unit.options).size === 3 && unit.options.includes(unit.answer)),q.id);
+  }
+  for (const q of body.mapQuestions) {
+    const available = practice.targets(q);
+    for (const key of q.placement.keys) {
+      const zone = b.boards[q.placement.board].zones.find(([id]) => id === key);
+      assert.ok(zone && zone[3] >= 22 && zone[3] <= 298 && zone[4] >= 22 && zone[4] <= 310,q.id + " " + key);
+    }
+    for (const target of q.placement.targets) {
+      assert.ok(available.includes(target.zone),q.id);
+      assert.ok(target.options.includes(target.symptom) && new Set(target.options).size === target.options.length,q.id);
+      assert.ok(target.options.every((choice) => body.labels[choice]),q.id);
+    }
+  }
+  for (const [mode] of listening.levels) {
+    const selected = l.select(p.fresh(),10,{focus:(item) => item.brief?.mode === mode,random:() => .41});
+    assert.equal(selected.length,10,mode);
+    assert.equal(new Set(selected.map(({family}) => family)).size,10,mode);
+  }
+});
+
+test("les faits partiels et la latéralité alimentent des révisions indépendantes", () => {
+  const data = p.fresh();
+  const q = l.bank.get("C4-PNT-01-units");
+  const session = { kind:"episode",ids:[q.id],index:0,answers:[],panels:[],
+    practice:{ ...practice.initial(),heard:1,selected:{0:"Fumée",1:"Cabine",2:"Oui",3:"152"} } };
+  p.record(data,session,"association");
+  assert.equal(session.result.outcome,"partial");
+  assert.deepEqual(plain(data.history[0].practice.facts.map(({pass}) => pass)),[true,true,false,true]);
+  assert.equal(data.concepts["brief-negative"].status,"review");
+  assert.equal(data.history[0].signal,"negative");
+  assert.equal(data.concepts["brief-place"].correct,1);
+  assert.equal(p.parseBackup(JSON.stringify(data)).concepts["brief-place"].evidence[0].id,q.id);
+  assert.ok(l.select(data,10,{reviewOnly:true}).some((q) => q.brief?.units.some(({concept}) => concept === "brief-negative")));
+  const bodyItem = l.bank.get("C4-MAP-01");
+  session.practice = { ...practice.initial(),heard:1,selected:{0:"pain",1:"burn"},placed:{0:"r-knee",1:"r-hand"} };
+  const map = practice.assess(bodyItem,session,"association",l);
+  assert.equal(map.outcome,"partial");
+  assert.equal(map.facts.filter(({pass}) => pass).length,6);
+  assert.equal(map.facts[1].pass,true);
+  assert.equal(map.facts[2].pass,false);
+});
+
+test("écoute autonome, répétition, voix indisponible et restitution libre ont des résultats distincts", () => {
+  const q = l.bank.get("C4-ATC-01");
+  const session = { panels:[],practice:{ ...practice.initial(),heard:1 } };
+  assert.equal(practice.assess(q,session,q.answer,l).outcome,"autonomous");
+  session.practice.heard = 2;
+  assert.equal(practice.assess(q,session,q.answer,l).outcome,"hinted");
+  session.practice = { ...practice.initial(),failed:true };
+  assert.equal(practice.assess(q,session,null,l).outcome,"compare");
+  session.panels = ["transcript"];
+  const fallback = practice.assess(q,session,q.answer,l);
+  assert.equal(fallback.outcome,"explained");
+  assert.equal(fallback.history.rated,false);
+  session.panels = [];
+  session.practice = { ...practice.initial(),heard:1 };
+  const french = l.bank.get("C4-PATIENT-01-free-fr");
+  assert.equal(practice.assess(french,session,french.answer,l).outcome,"compare");
+  assert.equal(practice.assess(l.bank.get("C4-ATC-04-free-en"),session,"Hold position.",l).outcome,"autonomous");
+  assert.equal(practice.assess(l.bank.get("C4-ATC-04-free-en"),session,"I will wait here.",l).outcome,"compare");
+});
+
+test("le format 5 préserve le format 4 et les brouillons, associations et résultats détaillés", () => {
+  const data = p.fresh();
+  data.version = 4;
+  const q = l.bank.get("C4-MAP-04");
+  const baseIds = [...c.episodes.find(({id}) => id === "handover").ids].slice(0,9);
+  data.diagnostic.done = true;
+  data.prefs.welcomed = true;
+  data.xp = 220;
+  data.active = { kind:"episode",episodeId:"recette",title:"Recette",ids:[q.id,...baseIds],index:0,answers:[],panels:["transcript"],
+    practice:{ ...practice.initial(),failed:true,selected:{0:"pain",1:"dizzy"},placed:{0:"unspecified",1:"general"},armed:1 } };
+  const migrated = p.parseBackup(JSON.stringify(data));
+  assert.equal(migrated.version,5);
+  assert.equal(migrated.xp,220);
+  assert.equal(migrated.diagnostic.done,true);
+  assert.equal(migrated.active.practice.placed["1"],"general");
+  assert.equal(migrated.active.practice.armed,1);
+  p.record(migrated,migrated.active,"association");
+  const restored = p.parseBackup(JSON.stringify({application:"Fire Rescue English",progress:migrated}));
+  assert.equal(restored.active.result.outcome,"explained");
+  assert.equal(restored.history.at(-1).practice.facts.length,6);
+  const before = restored.xp;
+  p.record(restored,restored.active,"association");
+  assert.equal(restored.xp,before);
 });

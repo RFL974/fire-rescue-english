@@ -124,6 +124,47 @@ h1,h2,h3 { letter-spacing:-.035em; }
 .map-pin[aria-pressed=true]::before,.map-pin.right-pin::before { background:#94f3cf; box-shadow:0 0 0 3px #ecfff8; }
 .map-pin:disabled:not(.right-pin) { opacity:.62; }
 .map-pin span { position:absolute; right:0; top:0; color:#c7ffee; }
+
+.oral-tile { background-image:linear-gradient(90deg,#101d2cbf,#101d2c19),url("assets/field-comms.jpg"); }
+.anatomy-tile { background-image:linear-gradient(90deg,#101d2ce6,#101d2c52),url("assets/field-medical.jpg"); }
+.practice-audio { --speaker:#82e6d2; margin-bottom:16px; }
+.practice-audio .sim-head { position:relative; isolation:isolate; min-height:82px; overflow:hidden; }
+.practice-audio .sim-head::after { content:""; position:absolute; z-index:-1; inset:0; opacity:.72; background-size:cover; background-position:65% 58%; }
+.practice-atc .sim-head::after { background-image:linear-gradient(90deg,#102337 5%,#10233729),url("assets/field-comms.jpg"); }
+.practice-pnt { --speaker:#ffc184; }
+.practice-pnt .sim-head::after { background-image:linear-gradient(90deg,#1d293a 8%,#1d293a2b),url("assets/field-intervention.jpg"); }
+.practice-patient .sim-head::after { background-image:linear-gradient(90deg,#143342 8%,#14334232),url("assets/field-medical.jpg"); }
+.practice-ground .sim-head::after { background-image:linear-gradient(90deg,#102337 8%,#1023373b),url("assets/field-airport.jpg"); }
+.practice-audio .audio-controls button { min-height:44px; }
+.practice-audio .field-note { margin:8px 0 0; }
+.soundwave { display:flex; gap:4px; align-items:center; min-height:42px; margin-left:auto; }
+.soundwave i { display:block; width:4px; height:var(--wave,14px); border-radius:3px; background:var(--speaker); }
+.soundwave i:nth-child(2n) { --wave:24px; }
+.soundwave i:nth-child(3) { --wave:36px; }
+.practice-audio.is-playing .soundwave i { animation:pulse-wave .7s ease-in-out infinite alternate; }
+.practice-audio.is-playing .soundwave i:nth-child(2n) { animation-delay:-.28s; }
+.practice-audio.is-playing .soundwave i:nth-child(3n) { animation-delay:-.51s; }
+@keyframes pulse-wave { from { transform:scaleY(.5); } to { transform:scaleY(1.05); } }
+@media (prefers-reduced-motion: reduce) { .practice-audio.is-playing .soundwave i { animation:none; } }
+.fact-grid { display:grid; gap:10px; margin:14px 0; }
+.fact-select { display:grid; gap:4px; color:#e4edf5; font-weight:650; }
+.fact-select select { appearance:none; width:100%; min-width:0; min-height:46px; padding:8px 31px 8px 11px;
+  background:#101a29 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23cedce9' stroke-width='2' d='m3 6 5 5 5-5'/%3E%3C/svg%3E") right 10px center / 14px no-repeat; }
+.fact-results { margin:10px 0; padding:0; list-style:none; display:grid; gap:8px; }
+.fact-results li { border-top:1px solid #486077; padding:8px 0 0; overflow-wrap:anywhere; }
+.fact-results li small { display:block; color:#c9d8e5; }
+.fact-results li label { display:grid; grid-template-columns:24px 1fr; min-height:44px; gap:4px 8px; margin:0; align-items:start; }
+.fact-results li label input { appearance:auto; width:22px; height:22px; min-height:initial; margin:0; accent-color:#8ae3cc; grid-row:1/3; }
+.body-token { padding:9px 10px; background:#162b3c; border-radius:12px; }
+.body-token .map-controls { display:grid; grid-template-columns:minmax(0,1fr) 44px auto; gap:5px; margin:7px 0 0; }
+.body-token .field-label { min-width:0; overflow-wrap:anywhere; text-align:left; }
+.body-token .map-controls .ghost { padding-inline:9px; }
+.placed-caption { display:block; color:#a3ebd8; margin-top:4px; }
+.location-alternatives { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
+.location-alternatives button { min-height:44px; }
+.anatomy-map .map-pin span { min-width:21px; padding:1px 3px; border-radius:3px; background:#1e4141; }
+.map-legend { padding-left:20px; font-size:.9rem; }
+.practice-report { display:grid; gap:5px; padding-left:20px; }
 .map-controls { display:flex; gap:7px; align-items:center; flex-wrap:wrap; }
 .field-label,.drag-handle { border:1px solid #43687e; background:#254153; color:#f0f7ff; border-radius:11px; padding:7px 10px; }
 .field-label[aria-pressed=true] { border-color:#8ce5bf; background:#29534f; }

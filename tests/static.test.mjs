@@ -3,7 +3,7 @@ import { access, readFile } from "node:fs/promises";
 import test from "node:test";
 
 const root = new URL("../", import.meta.url);
-const scripts = ["missions.js","pedagogy.js","variations.js","field-content.js","boards.js","expanded-bank.js","glossary.js","learning.js","progress.js","audio.js","immersive.js","pronunciation.js","app.js"];
+const scripts = ["missions.js","pedagogy.js","variations.js","field-content.js","boards.js","expanded-bank.js","glossary.js","listening-content.js","body-content.js","learning.js","progress.js","audio.js","immersive.js","field-practice.js","pronunciation.js","app.js"];
 const photos = ["airport","comms","intervention","medical","station"].map((id) => "assets/field-" + id + ".jpg");
 const assets = ["styles.css","field.css", ...scripts, "manifest.webmanifest", "assets/icon-192.png", "assets/icon-512.png", ...photos];
 
@@ -28,4 +28,11 @@ test("la PWA conserve les fichiers nécessaires hors ligne", async () => {
   const version = JSON.parse(await readFile(new URL("package.json",root),"utf8")).version;
   assert.ok(worker.includes('VERSION = "' + version + '"'));
   for (const file of ["styles.css","field.css",...scripts]) assert.ok(html.includes(file + "?v=" + version));
+});
+
+test("les réglages conservent l’import confirmé sans action d’effacement", async () => {
+  const app = await readFile(new URL("app.js",root),"utf8");
+  assert.match(app,/Exporter la sauvegarde/);
+  assert.match(app,/confirm\("Remplacer la progression/);
+  assert.doesNotMatch(app,/(?:effacer|réinitialiser|supprimer) (?:toute? )?la progression/i);
 });

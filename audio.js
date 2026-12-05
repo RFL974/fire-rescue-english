@@ -2,7 +2,8 @@
   "use strict";
   const synth = window.speechSynthesis;
   const voices = () => synth?.getVoices().filter((voice) => /^en(?:-|_)/i.test(voice.lang)) || [];
-  function speak(text, { slow = false, preference = "", unavailable = () => {} } = {}) {
+  const stop = () => synth?.cancel();
+  function speak(text, { slow = false, preference = "", unavailable = () => {}, started = () => {}, finished = () => {} } = {}) {
     if (!synth || !window.SpeechSynthesisUtterance) { unavailable(); return; }
     const options = voices();
     const preferred = options.find((voice) => voice.voiceURI === preference);
@@ -14,11 +15,15 @@
     if (voice) utterance.voice = voice;
     utterance.lang = voice?.lang || "en-GB";
     utterance.rate = slow ? 0.72 : 0.95;
+    utterance.onstart = started;
+    utterance.onend = finished;
     utterance.onerror = (event) => {
       if (!["canceled","interrupted"].includes(event.error)) unavailable();
+      finished();
     };
-    synth.cancel();
-    synth.speak(utterance);
+    stop();
+    try { synth.speak(utterance); }
+    catch { unavailable(); finished(); }
   }
-  window.FRE_AUDIO = { available:Boolean(synth && window.SpeechSynthesisUtterance), voices, speak };
+  window.FRE_AUDIO = { available:Boolean(synth && window.SpeechSynthesisUtterance), voices, speak, stop };
 }());

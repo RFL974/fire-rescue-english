@@ -4,8 +4,8 @@
   const learn = window.FRE_LEARNING;
   const key = "fire-rescue-english.progress";
   // Cached applications that predate multiple checkpoints must leave this save intact.
-  const schema = 4;
-  const outcomes = ["autonomous","hinted","explained","incorrect","unknown","compare"];
+  const schema = 5;
+  const outcomes = ["autonomous","hinted","explained","incorrect","unknown","compare","partial"];
   const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
   const isDate = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value));
   const stamp = (value) => typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : null;
@@ -13,6 +13,16 @@
   const list = (value) => Array.isArray(value) ? value : [];
   const text = (value, limit) => typeof value === "string" ? value.slice(0, limit) : "";
   const episodeIds = new Map(content.episodes.map(({ title,id }) => [title,id]));
+  const practice = () => window.FRE_PRACTICE;
+  const fieldSignals = {
+    "brief-place":"place","brief-side":"side","brief-number":"number","brief-unit":"unit","brief-time":"time",
+    "brief-negative":"negative","brief-certainty":"certainty","brief-symptom":"symptom","symptom-map":"association"
+  };
+  function supportsSkill(item,id) {
+    return item?.concept === id ||
+      (["units","relay"].includes(item?.brief?.mode) && item.brief.units.some(({concept}) => concept === id)) ||
+      (item?.placement && ["brief-place","brief-side","brief-symptom"].includes(id));
+  }
 
   function fresh() {
     return {
@@ -26,7 +36,18 @@
   function sanitizeAnswer(entry) {
     if (!isRecord(entry) || !learn.bank.has(entry.id) || !outcomes.includes(entry.outcome)) return null;
     return { id:entry.id, outcome:entry.outcome, day:isDate(entry.day) ? entry.day : null,
-      signal:Object.hasOwn(learn.signals, entry.signal) ? entry.signal : null };
+      signal:Object.hasOwn(learn.signals, entry.signal) ? entry.signal : null,
+      ...(isRecord(entry.practice) ? { practice:sanitizePracticeResult(learn.bank.get(entry.id),entry.practice) } : {}) };
+  }
+  function sanitizePracticeResult(item,value) {
+    const mode = item.brief?.mode || (item.placement ? "placement" : null);
+    if (!mode) return undefined;
+    return { mode, normal:Math.min(1000,number(value.normal)), slow:Math.min(1000,number(value.slow)),relay:Math.min(1000,number(value.relay)),
+      transcript:value.transcript === true, failed:value.failed === true, hint:value.hint === true,
+      explanation:value.explanation === true, rated:value.rated === true,
+      self:practice()?.sanitize(item,{self:value.self}).self || [],
+      facts:list(value.facts).slice(0,12).filter((fact) => isRecord(fact) && content.concepts.some(({id}) => id === fact.concept))
+        .map(({concept,pass}) => ({ concept,pass:typeof pass === "boolean" ? pass : null })) };
   }
   function checkpoint(value, diagnostic = false) {
     if (!isRecord(value) || !["daily","short","episode","single","review","challenge","diagnostic"].includes(value.kind) ||
@@ -55,6 +76,7 @@
         openingOrder.every((index) => Number.isInteger(index) && index >= 0 && index < opening.length) ? [...openingOrder] : opening.map((_,i) => i),
       branch:opening.includes(value.branch) ? value.branch : "",
       visualTarget:item.visual?.keys.includes(value.visualTarget) ? value.visualTarget : "",
+      ...(practice()?.config(item) ? { practice:practice().sanitize(item,value.practice) } : {}),
       labelArmed:value.labelArmed === true,
       aid:["hint","explanation"].includes(value.aid) ? value.aid : null,
       panels:[...new Set(list(value.panels).filter((panel) => ["hint","explanation","transcript"].includes(panel)))],
@@ -78,7 +100,7 @@
   function migrate(input) {
     const next = fresh();
     if (!isRecord(input)) return next;
-    const legacy = ![3,schema].includes(input.version);
+    const legacy = ![3,4,schema].includes(input.version);
     next.createdAt = stamp(input.createdAt) || next.createdAt;
     next.updatedAt = stamp(input.updatedAt);
     next.xp = number(input.xp);
@@ -106,7 +128,7 @@
       }
       skill.evidence = list(old.evidence).slice(0,220).flatMap((entry) => {
         const item = learn.bank.get(entry?.id);
-        return item?.concept === id && isDate(entry.day) ? [{ id:item.id, family:item.family, universe:item.universe, type:item.type, day:entry.day }] : [];
+        return supportsSkill(item,id) && isDate(entry.day) ? [{ id:item.id, family:item.family, universe:item.universe, type:item.type, day:entry.day }] : [];
       });
     }
     next.trainingDays = [...new Set(list(input.trainingDays).filter(isDate))].sort().slice(-366);
@@ -151,7 +173,7 @@
     const value = payload.progress ?? payload;
     if (!isRecord(value) || !Number.isSafeInteger(value.xp) || value.xp < 0 ||
       !isRecord(value.completed) || !isRecord(value.concepts) ||
-      (value.version !== undefined && ![1,2,3,schema].includes(value.version))) throw new Error("invalid backup");
+      (value.version !== undefined && ![1,2,3,4,schema].includes(value.version))) throw new Error("invalid backup");
     if (value.active && !checkpoint(value.active)) throw new Error("invalid checkpoint");
     if (value.diagnostic?.checkpoint && !checkpoint(value.diagnostic.checkpoint, true)) throw new Error("invalid checkpoint");
     return migrate(value);
@@ -199,15 +221,29 @@
   function record(progress, session, value, date = new Date()) {
     if (session.result) return session.result;
     const item = learn.bank.get(session.ids[session.index]);
-    const outcome = learn.evaluate(item,value,session.aid);
-    const signal = learn.difficultySignal(item,value,outcome);
+    const assessment = practice()?.assess(item,session,value,learn);
+    const outcome = assessment?.outcome || learn.evaluate(item,value,session.aid);
+    const observed = assessment?.history.rated && assessment.history.facts.find(({concept,pass}) => pass === false && fieldSignals[concept]);
+    const signal = assessment?.technical ? null : observed ? fieldSignals[observed.concept] : learn.difficultySignal(item,value,outcome);
     const today = learn.day(date);
     const skill = progress.concepts[item.concept];
     const previousHelp = progress.history.findLast((entry) => {
       const previous = learn.bank.get(entry.id);
       return previous?.concept === item.concept && previous.universe !== item.universe && ["hinted","explained"].includes(entry.outcome);
     });
-    if (learn.updateSkill(skill,item,outcome,value,date)) award(progress,"durable",today);
+    if (!assessment?.technical && learn.updateSkill(skill,item,outcome,value,date)) award(progress,"durable",today);
+    if (assessment?.history.rated) {
+      const facts = assessment.history.facts;
+      const auxiliarySkills = new Set(facts.filter(({concept,pass}) => concept !== item.concept && pass !== null).map(({concept}) => concept));
+      for (const concept of auxiliarySkills) {
+        const passed = facts.filter((fact) => fact.concept === concept).every(({pass}) => pass);
+        const aided = session.aid || (assessment.history.slow || assessment.history.normal > 1 || assessment.history.relay > 1 ? "hint" : null);
+        const target = progress.concepts[concept];
+        learn.updateSkill(target,{ ...item,concept },passed ? (aided === "explanation" ? "explained" : aided ? "hinted" : "autonomous") : "incorrect",value,date);
+        const reason = fieldSignals[concept];
+        if (!passed && reason) target.signals[reason] = (target.signals[reason] || 0) + 1;
+      }
+    }
     if (outcome === "autonomous") {
       if (skill.wrong + skill.unknown >= 2 && new Set(skill.evidence.map((entry) => entry.family)).size >= 2) award(progress,"perseverance",today);
       if (previousHelp) award(progress,"breakthrough",today);
@@ -223,7 +259,8 @@
     }
     if (!progress.trainingDays.includes(today)) progress.trainingDays.push(today);
     progress.trainingDays = progress.trainingDays.slice(-366);
-    const entry = { id:item.id, outcome, day:today, signal };
+    const entry = { id:item.id, outcome, day:today, signal,
+      ...(assessment ? { practice:assessment.history } : {}) };
     session.answers.push(entry);
     progress.history.push(entry);
     progress.history = progress.history.slice(-600);

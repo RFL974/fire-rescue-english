@@ -5,6 +5,7 @@
     difficulty: 1, family: item.id, alternatives: [], ...item
   }));
   const bank = new Map(all.map((item) => [item.id, item]));
+  const fieldSkills = new Set(content.concepts.filter((skill) => skill.fieldPractice).map(({id}) => id));
   const intervals = [1, 3, 7, 14, 30];
   const labels = {
     unseen: "Non abordée", review: "À retravailler", building: "En consolidation", mastered: "Acquise"
@@ -18,7 +19,9 @@
   const signals = {
     auxiliary:"Choix de l’auxiliaire", tense:"Repère temporel", order:"Ordre des mots",
     verb:"Forme du verbe", literal:"Traduction à comparer", lexical:"Vocabulaire à distinguer",
-    listening:"Écoute à refaire", help:"Recours répété aux aides"
+    listening:"Écoute à refaire", help:"Recours répété aux aides", place:"Localisation", side:"Latéralité",
+    number:"Nombre entendu", unit:"Unité de mesure", time:"Horaire ou chronologie", negative:"Négation",
+    certainty:"Certitude de l’information", symptom:"Symptôme exprimé", association:"Association du symptôme et de la zone"
   };
   const normalize = (value) => String(value).normalize("NFKC").toLowerCase().replace(/[’‘]/g, "'")
     .replace(/\b(can't|won't|shan't)\b/g, (word) => ({ "can't":"can not", "won't":"will not", "shan't":"shall not" })[word])
@@ -86,7 +89,7 @@
     } else {
       if (outcome === "incorrect") skill.wrong += 1;
       else if (outcome === "unknown") skill.unknown += 1;
-      else if (outcome === "compare") skill.compared += 1;
+      else if (outcome === "compare" || outcome === "partial") skill.compared += 1;
       else skill.assisted += 1;
       if (outcome !== "compare") {
         skill.streak = 0;
@@ -97,10 +100,16 @@
       if (signal) skill.signals[signal] = (skill.signals[signal] || 0) + 1;
     }
     const evidence = skill.evidence;
+    const fieldPractice = fieldSkills.has(item.concept);
+    const examples = evidence.map(({id}) => bank.get(id));
+    const modes = new Set(examples.map((example) => example?.brief?.mode || (example?.placement?.sound ? "heard-map" : example?.placement ? "written-map" : example?.type)));
+    const contexts = new Set(examples.map((example) => example?.brief?.units[0]?.kind || example?.placement?.board || example?.universe));
+    const demonstrated = fieldPractice ? modes.size >= 2 && contexts.size >= 2 &&
+      examples.some((example) => example?.placement || ["units","relay","free-en"].includes(example?.brief?.mode)) :
+      new Set(evidence.map((entry) => entry.universe)).size >= 2 && new Set(evidence.map((entry) => entry.type)).size >= 2 &&
+      evidence.some((entry) => content.productive.includes(entry.type) || bank.get(entry.id)?.open);
     const durable = new Set(evidence.map((entry) => entry.family)).size >= 3 &&
-      new Set(evidence.map((entry) => entry.universe)).size >= 2 &&
-      new Set(evidence.map((entry) => entry.type)).size >= 2 &&
-      evidence.some((entry) => content.productive.includes(entry.type) || bank.get(entry.id)?.open) &&
+      demonstrated &&
       calendarDistance(skill.firstAutonomous, today) >= 3 && skill.streak >= 2 &&
       evidence.some((entry) => calendarDistance(skill.firstAutonomous, entry.day) >= 3);
     if (fragile) skill.status = "review";
@@ -123,15 +132,18 @@
       recent.filter((entry) => entry.outcome === "autonomous").length >= 4;
     return options[confident && options.length > 1 ? 1 : 0];
   }
-  function select(progress, count, { reviewOnly = false, audio = true, today = day(), challenge = false, universe = null, exclude = [], random = Math.random } = {}) {
+  function select(progress, count, { reviewOnly = false, audio = true, today = day(), challenge = false, universe = null, exclude = [], random = Math.random, focus = null } = {}) {
     const history = progress.history;
     const seen = new Set(progress.seen);
     const recent = new Set([...history.slice(-14).map((entry) => entry.id), ...progress.presented.slice(-14)]);
     const recentFamilies = new Set(progress.presented.slice(-4).map((id) => bank.get(id)?.family));
-    const fragile = (item) => {
-      const skill = progress.concepts[item.concept];
+    const isFragile = (concept) => {
+      const skill = progress.concepts[concept];
       return skill.status === "review" || (skill.nextReview && skill.nextReview <= today);
     };
+    const fragile = (item) => Boolean(isFragile(item.concept) ||
+      (["units","relay"].includes(item.brief?.mode) && item.brief.units.some(({concept}) => isFragile(concept))) ||
+      (item.placement && ["brief-place","brief-side","brief-symptom"].some(isFragile)));
     const accuracy = history.slice(-12).filter((entry) => entry.outcome === "autonomous").length;
     const beginner = history.length < 8 || accuracy < 6;
     const pools = {
@@ -143,8 +155,9 @@
     const plan = beginner ? ["new","review","consolidate","new","review","consolidate","surprise","new","consolidate","review"]
       : ["new","review","new","consolidate","review","new","surprise","consolidate","review","new"];
     const available = all.filter((item) => (!universe || item.universe === universe) && !exclude.includes(item.id))
+      .filter((item) => !focus || focus(item))
       .filter((item) => !beginner || item.difficulty < 3 || (!item.variant && !item.conversation))
-      .filter((item) => audio || !content.audioTypes.includes(item.type));
+      .filter((item) => audio || !content.audioTypes.includes(item.type) && !item.placement?.sound);
     const candidates = reviewOnly && !available.some(fragile) ? [] : available;
     const result = [];
     for (let index = 0; index < count; index += 1) {
@@ -155,7 +168,8 @@
       const varietyLimit = result.filter((item) => item.variant).length >= (beginner ? 2 : 4);
       const limited = varietyLimit ? ideal.filter((item) => !item.variant) : ideal;
       const alternate = remaining.filter((item) => !result.some((chosen) => chosen.family === item.family));
-      const pool = limited.length ? limited : ideal.length ? ideal : alternate.length ? alternate : remaining;
+      const focusedReview = reviewOnly && desired === "review" ? ideal.filter(fragile) : [];
+      const pool = focusedReview.length ? focusedReview : limited.length ? limited : ideal.length ? ideal : alternate.length ? alternate : remaining;
       const ranked = pool.map((item) => ({
         item, score: Number(pools[desired](item)) * 14 + Number(!seen.has(item.id)) * 7 +
           Number(previous?.universe !== item.universe) * 5 + Number(previous?.type !== item.type) * 4 +

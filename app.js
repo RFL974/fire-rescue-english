@@ -6,6 +6,8 @@
   const audio = window.FRE_AUDIO;
   const field = window.FRE_FIELD;
   const immersive = window.FRE_IMMERSIVE;
+  const practice = window.FRE_PRACTICE;
+  const listening = window.FRE_LISTENING;
   const store = progressModel.createStore(() => localStorage);
   const view = document.getElementById("view");
   const toast = document.getElementById("toast");
@@ -13,13 +15,15 @@
   const worlds = new Map(content.universes.map((item) => [item.id,item]));
   const outcomeLabels = {
     autonomous:"Réussite autonome", hinted:"Réussite avec indice", explained:"Réussite après explication",
-    incorrect:"Un point à retravailler", unknown:"Tu peux continuer", compare:"Compare avec les formulations de référence"
+    incorrect:"Un point à retravailler", unknown:"Tu peux continuer", compare:"Compare avec les formulations de référence",
+    partial:"Informations partiellement comprises"
   };
   let session = null;
   let lastActive = Date.now();
   let routeName = "home";
   let toastTimer;
   let pronunciation;
+  let playback = 0;
   const data = () => store.data;
   const current = () => learn.bank.get(session.ids[session.index]);
   const safe = (value) => String(value ?? "").replace(/[&<>"']/g, (char) =>
@@ -66,6 +70,7 @@
     lastActive = Date.now();
   }
   function pause() {
+    stopPlayback();
     if (!session) return;
     tick();
     data().resumeOnLaunch = null;
@@ -127,7 +132,50 @@
   function trainingTiles() {
     return '<div class="training-grid"><button class="training-tile" type="button" data-channel="atc"><strong>Radio</strong><small>ATC, PNT et équipes au sol</small></button>' +
       '<button class="training-tile" type="button" data-channel="patient"><strong>Face au patient</strong><small>Prise de contact et restitution</small></button>' +
-      '<button class="training-tile visual-tile" type="button" data-action="visuals"><strong>Planches interactives</strong><small>Corps humain, matériel, aéronef et aérodrome</small></button></div>';
+      '<button class="training-tile visual-tile" type="button" data-action="visuals"><strong>Planches interactives</strong><small>Corps humain, matériel, aéronef et aérodrome</small></button>' +
+      '<button class="training-tile oral-tile" type="button" data-action="practice"><strong>Écoute professionnelle</strong><small>Comprendre le message et le restituer</small></button>' +
+      '<button class="training-tile anatomy-tile" type="button" data-action="anatomy"><strong>Anatomie interactive</strong><small>Reconnaître les zones et localiser les symptômes</small></button></div>';
+  }
+  const channels = {
+    atc:"Tour et contrôle au sol", pnt:"Équipage technique", patient:"Patients et accompagnants", ground:"Personnels au sol",
+    station:"Collègues de la caserne", airport:"Agents aéroportuaires", aircraft:"Observation d’aéronefs"
+  };
+  const anatomy = {
+    landmarks:["Parties du corps","Associe les termes aux repères.",(item) => item.id.startsWith("C4-BODY-") && !item.visual.sound],
+    anatomyAudio:["Repères à l’oreille","Écoute le terme puis touche le repère.",(item) => item.id.startsWith("C4-BODY-") && item.visual.sound],
+    symptomsFr:["Symptômes après écoute","Repère les symptômes et les zones à partir du message.",(item) => item.placement?.sound],
+    symptomsEn:["Localisation en anglais","Lis le récit et associe les étiquettes anglaises.",(item) => item.placement?.language === "en"],
+    anatomyDialogue:["Préciser une localisation","Pose une relance, puis restitue le détail.",(item) => item.anatomyDialogue]
+  };
+  function practiceRow(id,title,description) {
+    const saved = savedMission("episode:practice-" + id);
+    return '<button class="mission-row compact-row" type="button" data-practice="' + safe(id) + '"><span><strong>' + safe(title) +
+      '</strong><small>' + safe(description) + '</small></span><span class="mission-xp">' +
+      (saved ? "À reprendre · " + (saved.index + 1) + "/10" : "10 étapes") + '</span></button>';
+  }
+  function showPractice(body = false) {
+    render("missions",'<section class="area-intro area-' + (body ? "medical" : "comms") + '"><h1>' +
+      (body ? "Anatomie interactive" : "Écoute professionnelle") + '</h1><p>' + (body ?
+        "Utilise les repères pour localiser ce que la personne décrit." :
+        "Écoute un message en anglais. Commence par restituer son sens en français.") + '</p></section><div class="mission-list">' +
+      (body ? Object.entries(anatomy).map(([id,[title,description]]) => practiceRow(id,title,description)).join("") :
+        listening.levels.map(([id,title,description],index) => practiceRow(id,title,"Niveau " + (index + 1) + " · " + description)).join("") +
+        '</div><h2 class="spaced-heading">Choisir un interlocuteur</h2><div class="mission-list">' +
+        Object.entries(channels).map(([id,title]) => practiceRow(id,title,"Restitue les informations en français.")).join("")) + '</div>');
+  }
+  function startPractice(id) {
+    const key = "practice-" + id;
+    if (resumeMission("episode:" + key)) return;
+    const level = listening.levels.find(([mode]) => mode === id);
+    const channel = channels[id];
+    const module = anatomy[id];
+    const pool = module ? module[2] : level ? (item) => item.brief?.mode === id || (id === "relay" && Boolean(item.conversation?.relay)) :
+      (item) => item.channel === id && ["fr","units"].includes(item.brief?.mode);
+    const ids = learn.select(data(),10,{ focus:pool }).map((item) => item.id);
+    if (ids.length < 10 && channel) {
+      ids.push(...learn.select(data(),10-ids.length,{ focus:(item) => item.brief?.mode === "fr", exclude:ids }).map((item) => item.id));
+    }
+    start("episode",module?.[0] || level?.[1] || channel,ids,key);
   }
   function episodeStatus(item) {
     const saved = savedMission(progressModel.missionKey({ kind:"episode",episodeId:item.id }));
@@ -205,6 +253,7 @@
     session.openingOrder = learn.shuffle((item.conversation?.initialChoices || []).map((_,i) => i));
     session.visualTarget = "";
     session.labelArmed = false;
+    session.practice = practice.config(item) ? practice.initial() : null;
     if (item.conversation && data().prefs.transcripts) { session.aid = "explanation"; session.panels.push("transcript"); }
     session.result = null;
     data().resumeOnLaunch = session.kind === "diagnostic" ? "diagnostic" : "mission";
@@ -251,7 +300,8 @@
       '</span></div><progress class="step-meter" max="' + count + '" value="' + (session.index + 1) + '" aria-label="Avancement"></progress>' +
       '<article class="exercise-card stage-card' + (item.visual ? " visual-stage" : item.conversation ? " dialogue-stage" : "") + '"><p class="eyebrow">' +
       safe(item.visual || item.conversation ? content.mechanics[item.type] : stage + " · " + content.mechanics[item.type]) + '</p><h1>' + safe(item.title) +
-      '</h1>' + (item.conversation ? "" : '<div class="situation">' + immersive.mixed(item.situation) + '</div>') + (item.conversation ? "" :
+      '</h1>' + (item.conversation || practice.config(item) && item.brief?.mode !== "respond" ? "" :
+      '<div class="situation">' + immersive.mixed(item.situation) + '</div>') + (item.conversation ? "" :
       '<p class="question" id="question">' + (item.prompt.startsWith("___") ? immersive.en(item.prompt) : immersive.mixed(item.prompt)) + '</p>') +
       (item.atlas ? '<details class="own-voice"><summary>Consulter les silhouettes</summary>' + atlasMarkup() + '</details>' : "") +
       '<div id="interaction">' + interaction(item) + '</div><div id="aid-zone">' + helpMarkup(item) + '</div>' +
@@ -259,6 +309,7 @@
       '<div class="button-row">' + button("Mettre en pause","pause","ghost") + '</div></section>');
   }
   function interaction(item) {
+    if (practice.config(item)) return practice.markup(item,session);
     if (item.conversation) return immersive.conversationMarkup(item,session,data().prefs);
     if (item.visual) return immersive.boardMarkup(item,session);
     const disabled = session.result ? " disabled" : "";
@@ -319,7 +370,7 @@
       (session.panels.includes("hint") ? '<p class="help-panel"><strong>Indice.</strong> ' + safe(hint(item)) + '</p>' : "") +
       (session.panels.includes("explanation") ? '<p class="help-panel"><strong>' + (alternate ? "Un autre angle." : "Point de repère.") + '</strong> ' +
         immersive.mixed(explanation) + '</p>' : "") +
-      (session.panels.includes("transcript") && !item.conversation ? '<p class="help-panel"><strong>Entraînement avec transcription.</strong> Cette étape sera comptée avec aide si tu la réussis. ' + immersive.en(item.audio) + '</p>' : "");
+      (session.panels.includes("transcript") && !item.conversation && !practice.config(item) ? '<p class="help-panel"><strong>Entraînement avec transcription.</strong> Cette étape sera comptée avec aide si tu la réussis. ' + immersive.en(item.audio) + '</p>' : "");
   }
   function showHelp(kind) {
     if (!session || session.result) return;
@@ -328,10 +379,14 @@
     tick();
     save();
     document.getElementById("aid-zone").innerHTML = helpMarkup(current());
-    if (kind === "transcript" && (current().conversation || current().visual)) refreshInteraction();
+    if (kind === "transcript" && (current().conversation || current().visual || practice.config(current()))) {
+      refreshInteraction();
+      view.querySelector('#interaction [data-action="speak"]')?.focus({preventScroll:true});
+    }
   }
   function feedback(item) {
     if (!session.result) return "";
+    if (practice.config(item)) return practice.correction(item,session,learn) + nextButtons();
     const { outcome,value } = session.result;
     const success = ["autonomous","hinted","explained"].includes(outcome);
     const guide = content.guides[item.concept];
@@ -344,7 +399,10 @@
       (!success && value ? '<p>Ta réponse : ' + safe(value) + '</p>' : "") +
       '<p>' + immersive.mixed(item.explanation) + '</p><p><strong>Référence</strong> ' + reference + '</p>' + audioReview +
       (anotherAngle ? '<p><strong>Un autre angle</strong> ' + immersive.mixed(guide[1]) + '</p>' : "") + '</div>' +
-      '<div class="button-row">' + button(session.index + 1 === (session.kind === "diagnostic" ? content.slots.length : session.ids.length) ? "Terminer" : "Continuer","next","primary") +
+      nextButtons();
+  }
+  function nextButtons() {
+    return '<div class="button-row">' + button(session.index + 1 === (session.kind === "diagnostic" ? content.slots.length : session.ids.length) ? "Terminer" : "Continuer","next","primary") +
       (session.kind === "short" && session.index === 2 ? button("Faire une pause ici","pause","ghost") : "") + '</div>';
   }
   function refreshInteraction() {
@@ -355,6 +413,14 @@
     if (!dragged && !session.labelArmed) { say("Sélectionne d’abord l’étiquette, ou utilise la poignée."); return; }
     session.visualTarget = key;
     session.labelArmed = true;
+    tick(); save(); refreshInteraction();
+    view.querySelector('[data-zone="' + key + '"]')?.focus({preventScroll:true});
+  }
+  function placeSymptom(key,index = session?.practice?.armed) {
+    if (!session || session.result || !current().placement || !practice.targets(current()).includes(key)) return;
+    if (!session.practice.selected[index]) { say("Choisis un symptôme, puis touche son étiquette."); return; }
+    session.practice.placed[index] = key;
+    session.practice.armed = index;
     tick(); save(); refreshInteraction();
     view.querySelector('[data-zone="' + key + '"]')?.focus({preventScroll:true});
   }
@@ -371,6 +437,8 @@
   function answer(value) {
     if (!session || session.result || (value !== null && !value.trim())) return;
     const item = current();
+    if (value !== null && practice.config(item) && !practice.listenReady(item,session)) return;
+    stopPlayback();
     tick();
     progressModel.record(data(),session,value);
     save();
@@ -378,7 +446,7 @@
     document.getElementById("aid-zone").innerHTML = "";
     const zone = document.getElementById("feedback-zone");
     zone.innerHTML = feedback(item);
-    const advanceButton = zone.querySelector("button");
+    const advanceButton = zone.querySelector('[data-action="next"]');
     advanceButton.focus({preventScroll:true});
     advanceButton.scrollIntoView({block:"nearest"});
   }
@@ -427,6 +495,8 @@
       '<h2 class="spaced-heading">Entraînement professionnel</h2><div class="field-progress">' + areaProgress().map(({label,total,autonomous,assisted}) =>
         '<article><h3>' + label + '</h3><span>' + countLabel(total,"réponse","réponses") + '</span><small>' +
         countLabel(autonomous,"autonome","autonomes") + ' · ' + countLabel(assisted,"assistée","assistées") + '</small></article>').join("") + '</div>' +
+      '<section class="settings-card"><h2>Écoute, restitution et anatomie</h2><ul class="practice-report">' +
+      practiceReport().map((line) => "<li>" + safe(line) + "</li>").join("") + '</ul></section>' +
       '<section class="settings-card"><h2>Mes objectifs</h2><p>' + thisWeek + ' jour(s) d’entraînement sur les 7 derniers jours · objectif personnel ' +
       p.prefs.weeklyGoal + '. ' + reviews.length + ' notion(s) à revoir.</p><p>Sur les réponses enregistrées dans cette version : ' + autonomous +
       ' autonomes, ' + assisted + ' assistées.</p><div class="button-row">' + button("Partager mon bilan","share","primary") +
@@ -465,7 +535,7 @@
       '<div class="button-row">' + button("Exporter la sauvegarde","export") + '</div><label class="spaced-heading" for="import-file">Importer une sauvegarde JSON</label>' +
       '<input id="import-file" type="file" accept="application/json,.json"></section><section class="settings-card"><h2>Installation et hors ligne</h2>' +
       '<p>Depuis Safari sur iPhone, ouvre Partager puis Sur l’écran d’accueil. Sur Android, utilise le menu de Chrome. Après mise en cache, les exercices écrits restent accessibles hors ligne.</p>' +
-      '<p class="app-note">Version <span id="app-version">3.0.2</span></p></section>');
+      '<p class="app-note">Version <span id="app-version">4.0.0</span></p></section>');
   }
   function lexicon() {
     render("missions", '<h1>Lexique</h1><p>' + content.lexicon.length + ' mots et expressions en contexte. Tu peux écouter leur prononciation.</p>' +
@@ -515,6 +585,7 @@
       "Réponses autonomes : " + p.history.filter((entry) => entry.outcome === "autonomous").length,
       "Réponses assistées : " + p.history.filter((entry) => ["hinted","explained"].includes(entry.outcome)).length,
       ...areaProgress().map((row) => row.label + " : " + row.total + " réponses, " + row.autonomous + " autonomes, " + row.assisted + " assistées"),
+      "Écoute, restitution et anatomie",...practiceReport(),
       "Avec indice : " + p.history.filter((entry) => entry.outcome === "hinted").length + " · Avec explication : " + p.history.filter((entry) => entry.outcome === "explained").length,
       ...statuses, "Difficultés récurrentes : " + (difficulties.join(" ; ") || "aucune détectée"),
       "Prochaines révisions : " + (due.join(", ") || "aucune programmée"),
@@ -525,8 +596,8 @@
     const groups = [
       ["ATC, PNT et équipes au sol",(q) => q.channel && q.channel !== "patient"],
       ["Conversation pompier-patient",(q) => q.channel === "patient" || ["symptoms","patient"].includes(q.concept)],
-      ["Schémas et repérage",(q) => Boolean(q.visual)],
-      ["Compréhension orale",(q) => Boolean(q.conversation || q.visual?.sound || content.audioTypes.includes(q.type))],
+      ["Schémas et repérage",(q) => Boolean(q.visual || q.placement || q.anatomyDialogue)],
+      ["Compréhension orale",(q) => Boolean(q.conversation || q.visual?.sound || q.placement?.sound || content.audioTypes.includes(q.type))],
       ["Construction des phrases",(q) => q.type === "build" || q.type === "transform"]
     ];
     return groups.map(([label,filter]) => {
@@ -537,6 +608,32 @@
       return { label,total:entries.length,autonomous:entries.filter(({outcome}) => outcome === "autonomous").length,
         assisted:entries.filter(({outcome}) => ["hinted","explained"].includes(outcome)).length };
     });
+  }
+  function practiceReport() {
+    const records = data().history.filter((entry) => entry.practice);
+    if (!records.length) return ["L’activité apparaîtra après ta première situation d’écoute ou de localisation."];
+    const heard = records.filter(({practice}) => practice.normal + practice.slow + practice.relay > 0);
+    const plays = heard.reduce((total,{practice}) => total + practice.normal + practice.slow + practice.relay,0);
+    const facts = records.flatMap(({practice}) => practice.rated ? practice.facts.filter(({pass}) => pass !== null) : []);
+    const tally = (subset) => subset.filter(({pass}) => pass).length + "/" + subset.length;
+    const side = facts.filter(({concept}) => concept === "brief-side");
+    const locate = facts.filter(({concept}) => concept === "symptom-map");
+    const status = (names) => records.filter(({practice}) => names.includes(practice.mode)).length;
+    const autonomous = heard.filter(({outcome,practice}) => outcome === "autonomous" && !practice.transcript).length;
+    return [
+      new Set(heard.map(({id}) => learn.bank.get(id).family)).size + " messages différents écoutés parmi les réponses récentes",
+      (heard.length ? (plays / heard.length).toLocaleString("fr-FR",{maximumFractionDigits:1}) : "0") + " écoutes en moyenne par situation écoutée",
+      facts.filter(({pass}) => pass).length + " repères retrouvés et " + facts.filter(({pass}) => !pass).length + " à consolider",
+      autonomous + " réussites autonomes après écoute · " + records.filter(({practice}) => practice.transcript).length + " avec texte · " +
+        records.filter(({practice}) => practice.hint || practice.explanation).length + " avec indice ou explication",
+      "Restitutions guidées ou libres proposées en français · " + status(["fr","free-fr","units"]),
+      "Restitutions libres en anglais · " + status(["free-en"]) + " · Réponses à l’interlocuteur · " + status(["respond"]),
+      "Faits cochés en auto-évaluation · " + records.reduce((sum,{practice}) => sum + practice.self.length,0),
+      ...(side.length ? ["Latéralité · " + tally(side)] : []),
+      ...(locate.length ? ["Associations symptôme et zone · " + tally(locate)] : []),
+      ...Object.entries(channels).map(([id,label]) => ({label,count:heard.filter(({id:itemId}) => learn.bank.get(itemId).channel === id).length}))
+        .filter(({count}) => count).map(({label,count}) => label + " · " + count + " situations écoutées")
+    ];
   }
   async function share() {
     const text = reportText();
@@ -549,12 +646,47 @@
       button("Copier","copy","primary") + button("Télécharger","report-file") + button("Retour","progress","ghost") + '</div>');
   }
   function play(text, slow = false, inExercise = false, standard = false) {
+    stopPlayback();
     audio.speak(standard ? immersive.radioAudio(text) : text,{ slow,preference:data().prefs.voice,unavailable() {
       if (inExercise && session) {
         if (session.result) say("Voix indisponible. La transcription est affichée dans la correction.");
         else showHelp("transcript");
       } else say("Voix anglaise indisponible sur cet appareil.");
     } });
+  }
+  function stopPlayback() {
+    playback += 1;
+    audio.stop();
+    view.querySelector(".practice-audio")?.classList.remove("is-playing");
+  }
+  function playPractice(item,slow,secondary = false) {
+    stopPlayback();
+    const version = playback;
+    const ongoing = session;
+    const index = session.index;
+    const stillCurrent = () => playback === version && session === ongoing && session.index === index;
+    const first = item.channel === "atc" ? immersive.radioAudio(item.audio) : item.audio;
+    const voices = audio.voices().filter((voice) => navigator.onLine || voice.localService);
+    const preference = data().prefs.voice;
+    const primary = voices.find((voice) => voice.voiceURI === preference) ||
+      voices.find((voice) => /^en-GB/i.test(voice.lang) && voice.localService) || voices[0];
+    const counterpart = secondary && voices.find((voice) => voice.voiceURI !== primary?.voiceURI);
+    audio.speak(secondary ? item.brief.relay[1] : first,{
+      slow,preference:counterpart?.voiceURI || preference,
+      started() {
+        if (!stillCurrent()) return;
+        if (!session.result) { session.practice[secondary ? "relay" : slow ? "slow" : "heard"] += 1; tick(); save(); }
+        refreshInteraction();
+        view.querySelector(".practice-audio")?.classList.add("is-playing");
+        view.querySelector('#interaction [data-action="' + (secondary ? "practice-relay" : slow ? "slow" : "speak") + '"]')?.focus({preventScroll:true});
+      },
+      finished() { if (stillCurrent()) view.querySelector(".practice-audio")?.classList.remove("is-playing"); },
+      unavailable() {
+        if (!stillCurrent()) return;
+        if (!session.result) { session.practice.failed = true; tick(); save(); refreshInteraction(); }
+        say("Voix indisponible sur cet appareil.");
+      }
+    });
   }
   function route(name) {
     pause();
@@ -585,13 +717,19 @@
         if (!pronunciation.openLine(document.activeElement)) say("Écoute le message ou affiche sa transcription.");
         break;
       case "unknown": answer(null); break;
+      case "stop-audio": stopPlayback(); break;
+      case "practice-relay": if (session && current().brief?.relay) playPractice(current(),false,true); break;
+      case "check-practice":
+        if (session?.practice && Object.keys(session.practice.selected).length) answer("association");
+        break;
       case "check-pair": if (session?.pair) answer(session.pair); break;
       case "check-build": if (session?.words.length) answer(session.words.map((index) => current().choices[index]).join(" ")); break;
       case "clear-build": if (session && !session.result) { session.words = []; updateWords(); } break;
       case "next": advance(); break;
       case "speak": case "slow": if (session) {
         const item = current();
-        play(item.conversation ? immersive.message(item,session.exchange) : item.audio,name === "slow",true,item.channel === "atc");
+        if (practice.config(item)) playPractice(item,name === "slow");
+        else play(item.conversation ? immersive.message(item,session.exchange) : item.audio,name === "slow",true,item.channel === "atc");
       } break;
       case "relay":
         if (session && current().conversation?.relay && session.exchange >= 2) play(current().conversation.relay[1],false,true);
@@ -612,6 +750,8 @@
       case "test-voice": play("Fire Rescue English. Welcome to your first shift."); break;
       case "lexicon": lexicon(); break;
       case "visuals": showVisuals(); break;
+      case "practice": showPractice(); break;
+      case "anatomy": showPractice(true); break;
       case "atlas": showAtlas(); break;
       case "export": exportFile(); break;
       case "share": void share(); break;
@@ -631,6 +771,7 @@
     else if (item.world) showMissions(item.world);
     else if (item.channel) showChannels(item.channel);
     else if (item.pending) resumeMission(item.pending);
+    else if (item.practice) startPractice(item.practice);
     else if (item.episode) {
       const episode = content.episodes.find(({ id }) => id === item.episode);
       start("episode",episode.title,episode.ids,episode.id);
@@ -641,7 +782,16 @@
     }
     else if (item.read) play(item.read);
     else if (session && !session.result) {
-      if (item.zone !== undefined) selectZone(item.zone);
+      if (item.mapLabel !== undefined && current().placement) {
+        session.practice.armed = Number(item.mapLabel); tick(); save(); refreshInteraction();
+        view.querySelector('[data-map-label="' + item.mapLabel + '"]')?.focus({preventScroll:true});
+      } else if (item.mapClear !== undefined && current().placement) {
+        delete session.practice.placed[item.mapClear]; tick(); save(); refreshInteraction();
+        view.querySelector('[data-map-label="' + item.mapClear + '"]')?.focus({preventScroll:true});
+      } else if (item.zone !== undefined) {
+        if (current().placement) placeSymptom(item.zone);
+        else selectZone(item.zone);
+      }
       else if (item.reply !== undefined) chooseBranch(item.reply);
       else if (item.answer !== undefined) answer(item.answer);
       else if (item.pair !== undefined) {
@@ -675,13 +825,25 @@
   });
   document.addEventListener("change",(event) => {
     const { id,value,files } = event.target;
-    if (id === "import-file") { void importFile(files[0]); event.target.value = ""; }
+    const { fact,self } = event.target.dataset;
+    if (session?.practice && !session.result && fact !== undefined && practice.setFact(current(),session,Number(fact),value)) {
+      tick(); save(); refreshInteraction(); view.querySelector('[data-fact="' + fact + '"]')?.focus({preventScroll:true});
+    } else if (session?.practice && session.result && self !== undefined) {
+      const active = session.answers.at(-1)?.practice;
+      if (!active) return;
+      const index = Number(self);
+      session.practice.self = event.target.checked ? [...new Set([...session.practice.self,index])] : session.practice.self.filter((entry) => entry !== index);
+      active.self = [...session.practice.self];
+      const previous = data().history.findLast((entry) => entry.id === session.ids[session.index] && entry.practice);
+      if (previous) previous.practice.self = [...session.practice.self];
+      tick(); save();
+    } else if (id === "import-file") { void importFile(files[0]); event.target.value = ""; }
     else if (id === "weekly-goal") { data().prefs.weeklyGoal = Number(value); save(); }
     else if (id === "voice") { data().prefs.voice = value; save(); }
     else if (id === "transcripts") { data().prefs.transcripts = value === "visible"; save(); }
   });
   document.addEventListener("visibilitychange",() => {
-    if (document.hidden && session) { tick(); save(); }
+    if (document.hidden && session) { stopPlayback(); tick(); save(); }
     else lastActive = Date.now();
   });
   window.addEventListener("pagehide",() => { if (session && !document.hidden) { tick(); save(); } });
@@ -705,12 +867,15 @@
     blockedTranslation:() => Boolean(session && !session.result),
     conventional:() => Boolean(session && current().channel === "atc"),
     onAssist:() => {
-      if (session && !session.result && (current().conversation || current().visual?.sound || content.audioTypes.includes(current().type))) {
+      if (session && !session.result && (current().conversation || current().visual?.sound || current().placement?.sound || content.audioTypes.includes(current().type))) {
         session.aid ||= "hint"; save();
       }
     }
   });
-  immersive.drag(view,(key) => selectZone(key,true));
+  immersive.drag(view,(key,label) => {
+    if (label !== undefined) placeSymptom(key,Number(label));
+    else selectZone(key,true);
+  });
   if (!data().prefs.welcomed) trust(true);
   else if (data().resumeOnLaunch === "diagnostic") resume(data().diagnostic.checkpoint);
   else if (data().resumeOnLaunch === "mission") resume(data().active);
