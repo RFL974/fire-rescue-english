@@ -535,7 +535,7 @@
       '<div class="button-row">' + button("Exporter la sauvegarde","export") + '</div><label class="spaced-heading" for="import-file">Importer une sauvegarde JSON</label>' +
       '<input id="import-file" type="file" accept="application/json,.json"></section><section class="settings-card"><h2>Installation et hors ligne</h2>' +
       '<p>Depuis Safari sur iPhone, ouvre Partager puis Sur l’écran d’accueil. Sur Android, utilise le menu de Chrome. Après mise en cache, les exercices écrits restent accessibles hors ligne.</p>' +
-      '<p class="app-note">Version <span id="app-version">4.0.0</span></p></section>');
+      '<p class="app-note">Version <span id="app-version">4.0.1</span></p></section>');
   }
   function lexicon() {
     render("missions", '<h1>Lexique</h1><p>' + content.lexicon.length + ' mots et expressions en contexte. Tu peux écouter leur prononciation.</p>' +
@@ -632,7 +632,7 @@
       ...(side.length ? ["Latéralité · " + tally(side)] : []),
       ...(locate.length ? ["Associations symptôme et zone · " + tally(locate)] : []),
       ...Object.entries(channels).map(([id,label]) => ({label,count:heard.filter(({id:itemId}) => learn.bank.get(itemId).channel === id).length}))
-        .filter(({count}) => count).map(({label,count}) => label + " · " + count + " situations écoutées")
+        .filter(({count}) => count).map(({label,count}) => label + " · " + countLabel(count,"situation écoutée","situations écoutées"))
     ];
   }
   async function share() {

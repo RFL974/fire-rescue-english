@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const modulePath = process.env.FRE_PLAYWRIGHT;
 const { chromium,webkit } = await import(modulePath ? pathToFileURL(resolve(modulePath)).href : "playwright");
+const {version} = JSON.parse(await readFile(new URL("../package.json",import.meta.url),"utf8"));
 const origin = process.env.FRE_URL || "http://127.0.0.1:4187/";
 const shots = process.env.FRE_SCREENSHOTS;
 const key = "fire-rescue-english.progress";
@@ -115,7 +116,7 @@ for (const [name,engine,options] of [
     const capture = name === "WebKit" ? shot : async () => {};
     await button(page,"Je suis prêt à commencer").tap();
     await button(page,"Réglages").tap();
-    assert.equal(await page.locator("#app-version").innerText(),"4.0.0");
+    assert.equal(await page.locator("#app-version").innerText(),version);
     assert.equal(await page.getByRole("button",{name:/effacer|réinitialiser|supprimer la progression/i}).count(),0);
     await page.locator("#voice").selectOption("b");
     await button(page,"Accueil").tap();
@@ -244,6 +245,7 @@ for (const [name,engine,options] of [
     await page.evaluate(() => { window.__fail = false; });
     await button(page,"Progression").tap();
     assert.match(await page.locator(".practice-report").innerText(),/Latéralité/);
+    await page.waitForFunction(() => !document.getElementById("toast").classList.contains("show"));
     await capture(page,"13-progression");
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     await context.setOffline(true);

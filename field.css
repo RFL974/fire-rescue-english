@@ -162,6 +162,7 @@ h1,h2,h3 { letter-spacing:-.035em; }
 .placed-caption { display:block; color:#a3ebd8; margin-top:4px; }
 .location-alternatives { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
 .location-alternatives button { min-height:44px; }
+.anatomy-map > span.map-pin { display:grid; place-items:center; }
 .anatomy-map .map-pin span { min-width:21px; padding:1px 3px; border-radius:3px; background:#1e4141; }
 .map-legend { padding-left:20px; font-size:.9rem; }
 .practice-report { display:grid; gap:5px; padding-left:20px; }

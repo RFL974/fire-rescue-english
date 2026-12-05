@@ -147,7 +147,7 @@
         state.placed[i] === key ? ["Ton étiquette " + (i + 1)] : []);
       if (!placements.length) return "";
       const [,label,,x,y] = board.zones.find(([id]) => id === key);
-      return '<span class="map-pin" style="--x:' + (100*x/320) + '%;--y:' + (100*y/332) +
+      return '<span class="map-pin' + (expected.includes(key) ? " right-pin" : "") + '" style="--x:' + (100*x/320) + '%;--y:' + (100*y/332) +
         '%" aria-label="Repère ' + (index + 1) + ' · ' + esc(label) + ' · ' + esc(placements.join(", ")) + '">' + (index + 1) + '</span>';
     }).join("");
     const legend = expected.map((zone,index) => {

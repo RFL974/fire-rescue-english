@@ -1,4 +1,4 @@
-# Fire Rescue English · 4.0.0
+# Fire Rescue English · 4.0.1
 
 [Application publique](https://rfl974.github.io/fire-rescue-english/)
 
@@ -15,7 +15,7 @@ Première prise de service propose 30 situations adaptatives, réparties en six 
 La mission choisie s’ouvre directement. Les autres missions commencées figurent dans « Missions en pause » à l’accueil, avec leur étape, leur saisie et leur correction conservées.
 Le format de sauvegarde 5 conserve ces missions et les résultats détaillés des nouveaux parcours. L’application accepte les sauvegardes précédentes. Une version plus ancienne affichée depuis le cache laisse la sauvegarde intacte.
 
-La version 4.0.0 conserve le corpus précédent et propose deux entrées depuis l’accueil, **Écoute professionnelle** et **Anatomie interactive**. Les missions comportent dix étapes. L’écoute débute avec le sens général en français. Elle progresse vers des faits isolés, des restitutions libres et des échanges avec deux interlocuteurs. Une restitution libre en français s’appuie sur une grille d’auto-évaluation. En anglais, les références et alternatives prévues sont reconnues. Toute autre formulation reste ouverte à la comparaison.
+La version 4.0 conserve le corpus précédent et propose deux entrées depuis l’accueil, **Écoute professionnelle** et **Anatomie interactive**. Les missions comportent dix étapes. L’écoute débute avec le sens général en français. Elle progresse vers des faits isolés, des restitutions libres et des échanges avec deux interlocuteurs. Une restitution libre en français s’appuie sur une grille d’auto-évaluation. En anglais, les références et alternatives prévues sont reconnues. Toute autre formulation reste ouverte à la comparaison.
 
 Le chantier ajoute **191 situations à message original** (23 ATC, 24 PNT, 94 patients ou accompagnants et 50 collègues, agents ou personnels techniques). Une situation de dialogue est comptée une fois. Les 452 variantes de restitution et les 45 variantes de placement changent la tâche ou le mode de présentation du même message. Les voix et les vitesses de lecture ne sont pas comptées.
 
